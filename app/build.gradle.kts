@@ -54,4 +54,6 @@ dependencies {
     // المرحلة 2: قوائم التبويبات والسجل والمفضلة
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     testImplementation("junit:junit:4.13.2")
+    // org.json الحقيقي لاختبارات ترميز الإضافات (نسخة أندرويد في اختبارات JVM لا تعمل)
+    testImplementation("org.json:json:20231013")
 }

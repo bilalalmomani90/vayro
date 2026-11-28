@@ -1,9 +1,13 @@
 package com.vayro.browser.home
 
+import android.content.DialogInterface
 import android.content.Intent
+import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
@@ -12,16 +16,19 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.vayro.browser.R
 import com.vayro.browser.VayroApplication
 import com.vayro.browser.core.HostUtil
 import com.vayro.browser.core.UrlResolver
+import com.vayro.browser.data.Category
 import com.vayro.browser.data.Entry
 import com.vayro.browser.data.Shortcut
 import com.vayro.browser.data.SiteGroup
 import com.vayro.browser.data.Workspace
 import com.vayro.browser.databinding.ActivityMainBinding
+import com.vayro.browser.databinding.DialogEntryBinding
 import com.vayro.browser.databinding.ItemGroupBinding
 
 /** يبني أقسام الصفحة الرئيسية حسب إعدادات المستخدم وبيانات المساحة الحالية. */
@@ -44,6 +51,7 @@ class HomeController(
     private class Data {
         var workspaces: List<Workspace> = emptyList()
         var shortcuts: List<Shortcut> = emptyList()
+        var categories: List<Category> = emptyList()
         var groups: List<SiteGroup> = emptyList()
         var bookmarks: List<Entry> = emptyList()
         var recent: List<Entry> = emptyList()
@@ -51,7 +59,7 @@ class HomeController(
 
     fun refresh() {
         val data = Data()
-        var pending = 5
+        var pending = 6
         fun arrived() {
             if (--pending == 0) render(data)
         }
@@ -60,9 +68,16 @@ class HomeController(
         app.siteGroups.all { data.groups = it; arrived() }
         app.bookmarks.all { data.bookmarks = it; arrived() }
         app.history.recent(MAX_TILES) { data.recent = it; arrived() }
+        app.categories.all { data.categories = it; arrived() }
     }
 
+    // التصنيف المحدد في شريط التصنيفات (null = الكل) وآخر بيانات رُسمت (لإعادة الرسم دون استعلام)
+    private var selectedCategoryId: Long? = null
+    private var lastData: Data? = null
+
     private fun render(data: Data) {
+        lastData = data
+        if (data.categories.none { it.id == selectedCategoryId }) selectedCategoryId = null // التصنيف حُذف
         val settings = app.homeSettings.load()
 
         binding.homeContainer.setBackgroundResource(
@@ -89,12 +104,15 @@ class HomeController(
         sections.forEach { section ->
             when (section) {
                 HomeSection.SHORTCUTS -> {
-                    content.addView(header(R.string.section_shortcuts, R.string.action_add_short) { addShortcutDialog() })
-                    if (data.shortcuts.isEmpty()) content.addView(hint(R.string.home_shortcuts_empty))
+                    content.addView(header(R.string.section_shortcuts, R.string.action_add_short) { showEntryDialog(null, data.categories) })
+                    content.addView(categoryChips(data))
+                    val shown = data.shortcuts.filter { selectedCategoryId == null || it.categoryId == selectedCategoryId }
+                    if (shown.isEmpty()) content.addView(hint(R.string.home_shortcuts_empty))
                     else content.addView(
                         grid(
-                            data.shortcuts.map { Tile(it.id, it.title, it.url) }, settings.cardSize,
-                            onLong = { tile -> confirmDeleteShortcut(tile) }
+                            shown.map { tile(it) }, settings.cardSize,
+                            onClick = { t -> data.shortcuts.firstOrNull { it.id == t.id }?.let { openEntry(it) } },
+                            onLong = { t -> data.shortcuts.firstOrNull { it.id == t.id }?.let { entryOptions(it, data.categories) } }
                         )
                     )
                 }
@@ -150,11 +168,16 @@ class HomeController(
         setPadding(0, dp(4), 0, dp(4))
     }
 
-    private fun grid(tiles: List<Tile>, size: CardSize, onLong: ((Tile) -> Unit)? = null): RecyclerView =
+    private fun grid(
+        tiles: List<Tile>,
+        size: CardSize,
+        onClick: (Tile) -> Unit = { onOpenUrl(it.url) },
+        onLong: ((Tile) -> Unit)? = null
+    ): RecyclerView =
         RecyclerView(activity).apply {
             layoutManager = GridLayoutManager(activity, size.columns)
             isNestedScrollingEnabled = false // التمرير للصفحة كلها لا للشبكة
-            adapter = TileAdapter(tiles, size, { onOpenUrl(it.url) }, onLong)
+            adapter = TileAdapter(tiles, size, onClick, onLong)
         }
 
     private fun groupCard(group: SiteGroup): View {
@@ -199,6 +222,261 @@ class HomeController(
         } else {
             app.tabManager.openAllInNewTabs(urls)
         }
+    }
+
+    // ================= المواقع والتطبيقات والتصنيفات الشخصية (البند 22) =================
+
+    private fun tile(s: Shortcut): Tile {
+        val platform = if (s.kind == Shortcut.KIND_APP) {
+            activity.getString(if (s.platform == Shortcut.PLATFORM_WINDOWS) R.string.platform_windows else R.string.platform_android)
+        } else null
+        return Tile(s.id, s.title, s.url, s.icon, platform)
+    }
+
+    /** شريط التصنيفات: «الكل» ثم تصنيفاتك، ثم زر ⋯ لإدارتها. اختيار تصنيف يصفّي الشبكة. */
+    private fun categoryChips(data: Data): View {
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        fun chip(label: String, selected: Boolean, onClick: () -> Unit): Chip = Chip(activity).apply {
+            text = label
+            isCheckable = true
+            isChecked = selected
+            setOnClickListener { onClick() }
+        }
+        row.addView(chip(activity.getString(R.string.cat_all), selectedCategoryId == null) {
+            selectedCategoryId = null
+            lastData?.let { render(it) }
+        })
+        data.categories.forEach { c ->
+            row.addView(chip(c.name, selectedCategoryId == c.id) {
+                selectedCategoryId = c.id
+                lastData?.let { render(it) }
+            })
+        }
+        val manage = chip("⋯", false) { showCategoriesDialog(data.categories) }
+        manage.isCheckable = false
+        row.addView(manage)
+        return HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    /** تطبيق من متجر Google Play يُفتح في تطبيق المتجر، وغير ذلك يُفتح رابطه في المتصفح. */
+    private fun openEntry(s: Shortcut) {
+        if (s.kind == Shortcut.KIND_APP) {
+            val external = AppLinks.externalUri(s.url)
+            if (external != null) {
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(external)))
+                    return
+                } catch (e: Exception) {
+                    // لا يوجد تطبيق متجر: نفتح الرابط في المتصفح
+                }
+            }
+        }
+        onOpenUrl(s.url)
+    }
+
+    private fun entryOptions(s: Shortcut, categories: List<Category>) {
+        val labels = listOf(R.string.entry_edit, R.string.entry_move, R.string.group_share, R.string.dl_action_delete)
+            .map { activity.getString(it) }.toTypedArray()
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(s.title)
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> showEntryDialog(s, categories)
+                    1 -> moveToCategoryDialog(s, categories)
+                    2 -> shareEntry(s)
+                    3 -> confirmDeleteEntry(s)
+                }
+            }
+            .show()
+    }
+
+    private fun moveToCategoryDialog(s: Shortcut, categories: List<Category>) {
+        val names = (listOf(activity.getString(R.string.entry_no_category)) + categories.map { it.name }).toTypedArray()
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.entry_move)
+            .setItems(names) { _, which ->
+                app.shortcuts.setCategory(s.id, if (which == 0) null else categories[which - 1].id)
+                app.notifyHomeChanged()
+            }
+            .show()
+    }
+
+    private fun confirmDeleteEntry(s: Shortcut) {
+        MaterialAlertDialogBuilder(activity)
+            .setMessage(activity.getString(R.string.confirm_delete_named, s.title))
+            .setPositiveButton(R.string.dl_action_delete) { _, _ ->
+                app.shortcuts.delete(s.id)
+                app.notifyHomeChanged()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun shareText(subject: String, text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        activity.startActivity(Intent.createChooser(send, activity.getString(R.string.group_share)))
+    }
+
+    private fun shareEntry(s: Shortcut) {
+        shareText(s.title, listOf(s.title, s.url, s.description).filter { it.isNotBlank() }.joinToString("\n"))
+    }
+
+    /** مشاركة قائمة تصنيف كنص: اسمه ثم «العنوان: الرابط» لكل عنصر. */
+    private fun shareCategory(c: Category, shortcuts: List<Shortcut>) {
+        val items = shortcuts.filter { it.categoryId == c.id && UrlResolver.isWebUrl(it.url) }
+        if (items.isEmpty()) {
+            Toast.makeText(activity, R.string.group_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        shareText(c.name, c.name + "\n" + items.joinToString("\n") { it.title + ": " + it.url })
+    }
+
+    // ---- إضافة/تعديل موقع أو تطبيق ----
+
+    private fun showEntryDialog(existing: Shortcut?, categories: List<Category>) {
+        val b = DialogEntryBinding.inflate(inflater)
+        b.kindGroup.check(if (existing?.kind == Shortcut.KIND_APP) R.id.kindApp else R.id.kindSite)
+        b.platformGroup.check(if (existing?.platform == Shortcut.PLATFORM_WINDOWS) R.id.platWindows else R.id.platAndroid)
+        // منصة التطبيق تظهر عند اختيار «تطبيق» فقط
+        fun syncKind() {
+            b.platformGroup.visibility = if (b.kindGroup.checkedButtonId == R.id.kindApp) View.VISIBLE else View.GONE
+        }
+        syncKind()
+        b.kindGroup.addOnButtonCheckedListener { _, _, _ -> syncKind() }
+
+        b.etTitle.setText(existing?.title.orEmpty())
+        b.etUrl.setText(existing?.url.orEmpty())
+        b.etDescription.setText(existing?.description.orEmpty())
+        b.etIcon.setText(existing?.icon.orEmpty())
+
+        val names = listOf(activity.getString(R.string.entry_no_category)) + categories.map { it.name }
+        b.categorySpinner.adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, names)
+        val preset = existing?.categoryId ?: selectedCategoryId // تصنيف جديد يبدأ بالتصنيف المحدد حالياً
+        b.categorySpinner.setSelection(if (preset == null) 0 else categories.indexOfFirst { it.id == preset } + 1)
+
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(if (existing == null) R.string.dialog_add_entry else R.string.entry_edit)
+            .setView(b.root)
+            .setPositiveButton(R.string.action_save, null)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        // الحفظ لا يُغلق الحوار إن كان المدخل غير صالح
+        dialog.setOnShowListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                if (saveEntry(existing, b, categories)) dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun saveEntry(existing: Shortcut?, b: DialogEntryBinding, categories: List<Category>): Boolean {
+        val site = UrlResolver.asSiteUrl(b.etUrl.text.toString())
+        if (site == null) {
+            Toast.makeText(activity, R.string.invalid_url, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val isApp = b.kindGroup.checkedButtonId == R.id.kindApp
+        val platform = when {
+            !isApp -> ""
+            b.platformGroup.checkedButtonId == R.id.platWindows -> Shortcut.PLATFORM_WINDOWS
+            else -> Shortcut.PLATFORM_ANDROID
+        }
+        val position = b.categorySpinner.selectedItemPosition
+        val entry = Shortcut(
+            id = existing?.id ?: 0L,
+            title = b.etTitle.text.toString().trim().ifBlank { HostUtil.hostOf(site).orEmpty() },
+            url = site,
+            kind = if (isApp) Shortcut.KIND_APP else Shortcut.KIND_SITE,
+            categoryId = if (position <= 0) null else categories.getOrNull(position - 1)?.id,
+            description = b.etDescription.text.toString().trim(),
+            platform = platform,
+            icon = b.etIcon.text.toString().trim()
+        )
+        if (existing == null) {
+            app.shortcuts.add(entry) { app.notifyHomeChanged() }
+        } else {
+            app.shortcuts.update(entry)
+            app.notifyHomeChanged()
+        }
+        return true
+    }
+
+    // ---- إدارة التصنيفات ----
+
+    private fun showCategoriesDialog(categories: List<Category>) {
+        val builder = MaterialAlertDialogBuilder(activity).setTitle(R.string.categories_title)
+        if (categories.isEmpty()) {
+            builder.setMessage(R.string.categories_empty)
+        } else {
+            builder.setItems(categories.map { it.name }.toTypedArray()) { _, which ->
+                categoryActions(categories[which], categories)
+            }
+        }
+        builder
+            .setPositiveButton(R.string.category_new) { _, _ -> categoryNameDialog(null) }
+            .setNegativeButton(R.string.action_close, null)
+            .show()
+    }
+
+    private fun categoryActions(c: Category, all: List<Category>) {
+        val labels = listOf(R.string.group_rename, R.string.section_move_up, R.string.section_move_down, R.string.group_share, R.string.dl_action_delete)
+            .map { activity.getString(it) }.toTypedArray()
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(c.name)
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> categoryNameDialog(c)
+                    1, 2 -> {
+                        val ids = Ordering.move(all.map { it.id }, c.id, if (which == 1) -1 else 1)
+                        app.categories.saveOrder(ids)
+                        app.notifyHomeChanged()
+                    }
+                    3 -> lastData?.let { shareCategory(c, it.shortcuts) }
+                    4 -> confirmDeleteCategory(c)
+                }
+            }
+            .show()
+    }
+
+    /** اسم تصنيف: جديد (existing=null) أو إعادة تسمية. */
+    private fun categoryNameDialog(existing: Category?) {
+        val name = input(R.string.field_category_name, existing?.name.orEmpty())
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(if (existing == null) R.string.category_new else R.string.group_rename)
+            .setView(dialogContent(name))
+            .setPositiveButton(R.string.action_save) { _, _ ->
+                val value = name.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    if (existing == null) app.categories.create(value) { app.notifyHomeChanged() }
+                    else {
+                        app.categories.rename(existing.id, value)
+                        app.notifyHomeChanged()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun confirmDeleteCategory(c: Category) {
+        MaterialAlertDialogBuilder(activity)
+            .setMessage(activity.getString(R.string.confirm_delete_named, c.name))
+            .setPositiveButton(R.string.dl_action_delete) { _, _ ->
+                app.categories.delete(c.id) // العناصر تبقى بلا تصنيف
+                app.notifyHomeChanged()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     /** مشاركة المجموعة كنص: اسمها ثم رابط في كل سطر (روابط الويب فقط). */

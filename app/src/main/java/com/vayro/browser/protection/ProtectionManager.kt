@@ -35,12 +35,30 @@ class ProtectionManager(context: Context, private val log: BlockLogRepository) {
     private val prefs = context.getSharedPreferences("vayro_protection", Context.MODE_PRIVATE)
     private val tempAllowed = HashMap<String, Long>()
 
-    fun level(): ProtectionLevel = ProtectionLevel.fromKey(prefs.getString(KEY_LEVEL, null))
+    // الأولوية: الوضع العائلي (أقصى حماية) ثم إعداد مساحة العمل ثم الإعداد العام
+    var levelOverride: ProtectionLevel? = null
+    var familyForcesMax: () -> Boolean = { false }
+    var familyMatcher: (String?) -> Boolean = { false }
+
+    fun level(): ProtectionLevel =
+        if (familyForcesMax()) ProtectionLevel.MAX
+        else levelOverride ?: ProtectionLevel.fromKey(prefs.getString(KEY_LEVEL, null))
+
+    /** يطبّق مستوى مساحة العمل الحالية (null = اتبع العام). */
+    fun applyOverride(level: ProtectionLevel?) {
+        levelOverride = level
+        applier?.apply(level(), cookiePolicy())
+    }
+
+    /** إعادة تطبيق الإعداد الفعلي (بعد تفعيل/إيقاف الوضع العائلي مثلاً). */
+    fun reapply() {
+        applier?.apply(level(), cookiePolicy())
+    }
     fun cookiePolicy(): CookiePolicy = CookiePolicy.fromKey(prefs.getString(KEY_COOKIES, null))
 
     fun setLevel(level: ProtectionLevel) {
         prefs.edit().putString(KEY_LEVEL, level.key).apply()
-        applier?.apply(level, cookiePolicy())
+        applier?.apply(level(), cookiePolicy())
     }
 
     fun setCookiePolicy(policy: CookiePolicy) {
@@ -80,7 +98,13 @@ class ProtectionManager(context: Context, private val log: BlockLogRepository) {
     // ---- قائمة المواقع المحظورة (يديرها المستخدم) ----
     fun blockedHosts(): List<String> = hostSet(KEY_BLOCKED).sorted()
     fun setBlocked(host: String, blocked: Boolean) = setHost(KEY_BLOCKED, host, blocked)
-    fun isUrlBlocked(url: String): Boolean = HostUtil.matchesBlocklist(HostUtil.hostOf(url), hostSet(KEY_BLOCKED))
+    fun isUrlBlocked(url: String): Boolean {
+        val host = HostUtil.hostOf(url)
+        return HostUtil.matchesBlocklist(host, hostSet(KEY_BLOCKED)) || familyMatcher(host)
+    }
+
+    /** هل الحجب سببه قائمة الوضع العائلي؟ (للتنبيه وطلب PIN). */
+    fun isFamilyBlocked(url: String): Boolean = familyMatcher(HostUtil.hostOf(url))
 
     // ---- قرارات ----
     fun popupAllowed(pageUrl: String?, recentTouch: Boolean): Boolean {

@@ -1,5 +1,27 @@
 # سجل التغييرات / Changelog
 
+## 0.17.0 (build 22) - الحماية العائلية
+- FamilyManager: PIN مملَّح، قفل بعد 5 محاولات، فرض أقصى حماية، بحث آمن، تعطيل التبويبات الخاصة.
+- استيراد قوائم نطاقات (BlocklistParser) إلى جدول family_hosts؛ مطابقة سريعة بالنطاقات الأب (HostMatch).
+- بوابة الرمز (FamilyGate) على الخصوصية وحماية الموقع والإضافات وإعدادات المساحة وأزرار السماح لمرة واحدة.
+
+## 0.16.0 (build 21) - إعدادات مساحات العمل
+- إعادة تسمية مساحة العمل وأيقونتها، وإعدادات مستقلة: مستوى الحماية ووضع توفير البيانات (ProtectionManager.applyOverride و DataSaverManager.applyOverride).
+- قاعدة البيانات v7: عمودا protection_level و data_saver في workspaces، وجدول family_hosts.
+
+## 0.15.0 (build 20) - سرعة الفيديو عبر الإضافات
+- Templates.Kind.VIDEO و videoSpeedControls: أزرار سرعة تعمل عبر محرك إضافات فايرو.
+
+## 0.14.0 (build 19) - المواقع والتطبيقات والتصنيفات الشخصية
+- Shortcut: kind/category/description/platform/icon، وجدول categories، وقاعدة البيانات v6.
+- حوار إضافة/تعديل موقع أو تطبيق، وشريط تصنيفات، وإدارة التصنيفات، وفتح روابط Google Play في المتجر.
+
+## 0.13.0 (build 18) - نظام الإضافات: الشريحة الأولى
+- محرك إضافات فايرو (UserScript): قوالب بلا كود، وبالكود، فحص صلاحيات، سجل تنفيذ، تصدير/استيراد.
+- إضافة تشغيل مدمجة (assets/userscripts) تسجّل السكربتات عبر contentScripts.register، ويُعاد تشغيلها عند أي تغيير.
+- قاعدة البيانات v5 (user_scripts). اختبارات: MatchPattern و ScriptRisk و Templates و ScriptCodec.
+- اعتماد اختبار جديد: org.json (لاختبارات الترميز على JVM).
+
 ## 0.12.0 (build 17) - سطح المكتب وزر الرجوع + ROADMAP.md
 - «موقع سطح المكتب» (menu_desktop_site) لكل تبويب عبر GeckoSessionSettings (USER_AGENT_MODE_DESKTOP / VIEWPORT_MODE_DESKTOP).
 - زر الرجوع لم يعد يخرج من التطبيق: TabManager.closeToOpener و resetToHome، و Tab.openerId.

@@ -21,7 +21,7 @@ object UrlResolver {
     private val IPV4 = Regex("^(\\d{1,3}\\.){3}\\d{1,3}(:\\d+)?([/?#].*)?$")
 
     /** يعيد null إذا كان الإدخال فارغاً. */
-    fun resolve(raw: String): String? {
+    fun resolve(raw: String, safeSearch: Boolean = false): String? {
         val input = raw.trim()
         if (input.isEmpty()) return null
 
@@ -40,7 +40,8 @@ object UrlResolver {
         }
 
         // غير ذلك: عبارة بحث
-        return SEARCH_URL + URLEncoder.encode(input, "UTF-8")
+        // البحث الآمن (الوضع العائلي): kp=1 يفعّل التصفية الصارمة في DuckDuckGo
+        return SEARCH_URL + URLEncoder.encode(input, "UTF-8") + if (safeSearch) "&kp=1" else ""
     }
 
     /** هل الرابط صفحة ويب (http/https)؟ يُستخدم للسجل والمفضلة. */

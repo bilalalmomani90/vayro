@@ -1,7 +1,9 @@
 package com.vayro.browser.workspace
 
 import android.content.Context
+import com.vayro.browser.core.ProtectionLevel
 import com.vayro.browser.data.WorkspaceRepository
+import com.vayro.browser.datasaver.DataSaverMode
 import com.vayro.browser.tabs.PrefsSessionStore
 import com.vayro.browser.tabs.TabManager
 
@@ -12,6 +14,7 @@ import com.vayro.browser.tabs.TabManager
 class WorkspaceManager(
     private val context: Context,
     private val repo: WorkspaceRepository,
+    private val onSettings: (ProtectionLevel?, DataSaverMode?) -> Unit,
     private val tabManagerFactory: (workspaceId: Long) -> TabManager
 ) {
     interface Listener {
@@ -25,6 +28,24 @@ class WorkspaceManager(
         private set
 
     private var manager: TabManager? = null
+
+    init {
+        loadSettings(currentId) // إعدادات المساحة الحالية عند بدء التطبيق
+    }
+
+    /** يقرأ إعدادات المساحة المستقلة ويطبّقها (null = اتبع الإعداد العام). */
+    private fun loadSettings(id: Long) {
+        repo.all { list ->
+            val ws = list.firstOrNull { it.id == id }
+            onSettings(ws?.protectionLevel, ws?.dataSaverMode)
+        }
+    }
+
+    /** تعديل الاسم والأيقونة والإعدادات؛ تُطبَّق فوراً إن كانت المساحة الحالية. */
+    fun update(id: Long, name: String, emoji: String, level: ProtectionLevel?, saver: DataSaverMode?) {
+        repo.update(id, name, emoji, level, saver)
+        if (id == currentId) onSettings(level, saver)
+    }
 
     /** مدير تبويبات المساحة الحالية (يُنشأ عند أول طلب). */
     val tabManager: TabManager
@@ -40,6 +61,7 @@ class WorkspaceManager(
         manager = null
         currentId = id
         prefs.edit().putLong(KEY_CURRENT, id).apply()
+        loadSettings(id) // لكل مساحة مستوى حمايتها ووضع توفيرها
         listener?.onWorkspaceChanged()
     }
 

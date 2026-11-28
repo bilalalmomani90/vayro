@@ -30,6 +30,12 @@ class UrlResolverTest {
         assertEquals("https://duckduckgo.com/?q=hello+world", UrlResolver.resolve("hello world"))
     }
 
+    @Test fun safeSearchAddsStrictParameterOnlyToSearches() {
+        assertEquals("https://duckduckgo.com/?q=hello+world&kp=1", UrlResolver.resolve("hello world", safeSearch = true))
+        assertEquals("https://example.com", UrlResolver.resolve("example.com", safeSearch = true))
+        assertEquals("https://duckduckgo.com/?q=hello+world", UrlResolver.resolve("hello world"))
+    }
+
     @Test fun arabicPhraseIsEncodedSearch() {
         val result = UrlResolver.resolve("مرحبا بالعالم")!!
         assertTrue(result.startsWith("https://duckduckgo.com/?q=%"))

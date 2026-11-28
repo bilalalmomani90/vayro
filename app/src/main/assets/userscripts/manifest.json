@@ -1,0 +1,9 @@
+{
+  "manifest_version": 2,
+  "name": "VAYRO Extensions",
+  "version": "1.0",
+  "description": "Runs the user's own scripts and styles on the sites they choose.",
+  "browser_specific_settings": { "gecko": { "id": "scripts@vayro.browser" } },
+  "permissions": ["nativeMessaging", "<all_urls>"],
+  "background": { "scripts": ["background.js"] }
+}

@@ -152,7 +152,8 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
     }
 
     private fun submitAddress() {
-        val target = UrlResolver.resolve(binding.addressInput.text.toString()) ?: return
+        // الوضع العائلي: بحث آمن صارم على عبارات البحث
+        val target = UrlResolver.resolve(binding.addressInput.text.toString(), safeSearch = app.family.isEnabled) ?: return
         suggestions.dismiss()
         hideKeyboard()
         tabManager.loadInSelected(target) // تعديل: الفتح يتم عبر مدير التبويبات
@@ -190,7 +191,10 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
                     R.id.menu_new_tab -> tabManager.newTab()
                     R.id.menu_bookmarks -> LibraryBottomSheet.newInstance(true).show(supportFragmentManager, "library")
                     R.id.menu_history -> LibraryBottomSheet.newInstance(false).show(supportFragmentManager, "library")
-                    R.id.menu_new_private_tab -> tabManager.newTab(null, isPrivate = true)
+                    R.id.menu_new_private_tab ->
+                        if (app.family.isEnabled) Toast.makeText(this@MainActivity, R.string.family_no_private, Toast.LENGTH_SHORT).show()
+                        else tabManager.newTab(null, isPrivate = true)
+                    R.id.menu_family -> gated { FamilySheet().show(supportFragmentManager, "family") }
                     R.id.menu_close_private -> tabManager.closePrivateTabs()
                     R.id.menu_forward -> tabManager.selected.engineOrNull?.goForward()
                     R.id.menu_desktop_site -> toggleDesktopSite()
@@ -203,13 +207,14 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
                     R.id.menu_workspaces -> WorkspacesBottomSheet().show(supportFragmentManager, "workspaces")
                     R.id.menu_add_shortcut -> addPageToShortcuts()
                     R.id.menu_add_to_group -> addPageToGroup()
+                    R.id.menu_extensions -> gated { ExtensionsBottomSheet().show(supportFragmentManager, "extensions") }
                     R.id.menu_downloads -> DownloadsBottomSheet().show(supportFragmentManager, "downloads")
                     R.id.menu_data_saver ->
                         DataSaverBottomSheet.newInstance(HostUtil.hostOf(tabManager.selected.url))
                             .show(supportFragmentManager, "datasaver")
-                    R.id.menu_site_protection -> openSiteProtection()
+                    R.id.menu_site_protection -> gated { openSiteProtection() }
                     R.id.menu_report -> ReportBottomSheet().show(supportFragmentManager, "report")
-                    R.id.menu_privacy -> PrivacyBottomSheet().show(supportFragmentManager, "privacy")
+                    R.id.menu_privacy -> gated { PrivacyBottomSheet().show(supportFragmentManager, "privacy") }
                     R.id.menu_language_ar -> setLanguage("ar")
                     R.id.menu_language_en -> setLanguage("en")
                     R.id.menu_theme_light -> AppPrefs.setThemeMode(this@MainActivity, AppCompatDelegate.MODE_NIGHT_NO)
@@ -231,6 +236,9 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         }
         SiteProtectionBottomSheet.newInstance(host, tabManager.selected.url).show(supportFragmentManager, "site")
     }
+
+    /** إجراء يمر ببوابة رمز الحماية العائلية إن كانت مفعّلة. */
+    private fun gated(action: () -> Unit) = FamilyGate.require(this, app.family, action)
 
     /** رابط يصل من تطبيق آخر (VIEW) أو من المشاركة (SEND): يُفتح في تبويب جديد، وhttp/https فقط. */
     private fun handleExternalIntent(intent: Intent?) {
@@ -541,13 +549,13 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
 
     override fun onPopupBlocked(url: String) {
         val bar = Snackbar.make(binding.root, R.string.snack_popup_blocked, Snackbar.LENGTH_LONG)
-        if (UrlResolver.isWebUrl(url)) bar.setAction(R.string.snack_open) { tabManager.newTab(url) }
+        if (UrlResolver.isWebUrl(url)) bar.setAction(R.string.snack_open) { gated { tabManager.newTab(url) } }
         bar.show()
     }
 
     override fun onDownloadBlocked(request: com.vayro.browser.downloads.DownloadRequest) {
         Snackbar.make(binding.root, R.string.snack_download_blocked, Snackbar.LENGTH_LONG)
-            .setAction(R.string.snack_download_allow) { app.downloads.request(request) } // يمر بتحذير الملفات المشبوهة
+            .setAction(R.string.snack_download_allow) { gated { app.downloads.request(request) } } // الرمز ثم تحذير الملفات المشبوهة
             .show()
     }
 
@@ -555,8 +563,10 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         val host = HostUtil.hostOf(url) ?: url
         Snackbar.make(binding.root, getString(R.string.snack_site_blocked, host), Snackbar.LENGTH_LONG)
             .setAction(R.string.snack_allow_once) {
-                app.protection.tempAllow(url) // سماح مؤقت لهذا الرابط فقط
-                tabManager.loadInSelected(url)
+                gated { // في الوضع العائلي لا يتجاوز الحجب إلا من يعرف الرمز
+                    app.protection.tempAllow(url) // سماح مؤقت لهذا الرابط فقط
+                    tabManager.loadInSelected(url)
+                }
             }.show()
     }
 
@@ -564,8 +574,10 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         val host = HostUtil.hostOf(url) ?: url
         Snackbar.make(binding.root, getString(R.string.snack_redirect_blocked, host), Snackbar.LENGTH_LONG)
             .setAction(R.string.snack_allow_once) {
-                app.protection.tempAllow(url) // سماح لمدة دقيقة لهذا الرابط فقط
-                tabManager.loadInSelected(url)
+                gated {
+                    app.protection.tempAllow(url) // سماح لمدة دقيقة لهذا الرابط فقط
+                    tabManager.loadInSelected(url)
+                }
             }.show()
     }
 

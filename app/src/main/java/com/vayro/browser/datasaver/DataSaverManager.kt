@@ -15,11 +15,19 @@ class DataSaverManager(context: Context) {
 
     private val prefs = context.getSharedPreferences("vayro_datasaver", Context.MODE_PRIVATE)
 
-    fun mode(): DataSaverMode = DataSaverMode.fromKey(prefs.getString(KEY_MODE, null))
+    // إعداد مساحة العمل الحالية إن وُجد (null = اتبع الإعداد العام)
+    var modeOverride: DataSaverMode? = null
+
+    fun mode(): DataSaverMode = modeOverride ?: DataSaverMode.fromKey(prefs.getString(KEY_MODE, null))
+
+    fun applyOverride(mode: DataSaverMode?) {
+        modeOverride = mode
+        applier?.apply(mode())
+    }
 
     fun setMode(mode: DataSaverMode) {
         prefs.edit().putString(KEY_MODE, mode.key).apply()
-        applier?.apply(mode)
+        applier?.apply(mode())
     }
 
     // نعمل على نسخة من المجموعة لأن SharedPreferences لا تسمح بتعديل المجموعة المُرجَعة

@@ -7,7 +7,13 @@ import com.vayro.browser.data.BlockLogRepository
 import com.vayro.browser.diagnostics.CrashLog
 import com.vayro.browser.data.BookmarkRepository
 import com.vayro.browser.data.BrowserDb
+import com.vayro.browser.data.CategoryRepository
+import com.vayro.browser.data.FamilyHostsRepository
+import com.vayro.browser.family.FamilyManager
 import com.vayro.browser.data.ShortcutRepository
+import com.vayro.browser.data.UserScriptRepository
+import com.vayro.browser.engine.GeckoUserScriptsHost
+import com.vayro.browser.extensions.ExtensionManager
 import com.vayro.browser.data.SiteGroupRepository
 import com.vayro.browser.data.WorkspaceRepository
 import com.vayro.browser.home.HomeSettingsStore
@@ -42,6 +48,8 @@ class VayroApplication : Application() {
             val saverApplier = GeckoDataSaverApplier(runtime, dataSaver)
             dataSaver.applier = saverApplier
             saverApplier.apply(dataSaver.mode())
+            // جديد: إضافة تشغيل سكربتات المستخدم المدمجة
+            extensions.host = GeckoUserScriptsHost(runtime, extensions)
         }
     }
 
@@ -52,10 +60,17 @@ class VayroApplication : Application() {
     val history: HistoryRepository by lazy { HistoryRepository(db) }
     // المرحلتان 7 و8: مساحات العمل، الاختصارات، المجموعات (كلها تُصفّى بالمساحة الحالية)
     val workspaces: WorkspaceManager by lazy {
-        WorkspaceManager(this, WorkspaceRepository(db)) { id -> TabManager(::createEngine, PrefsSessionStore(this, id), history) }
+        WorkspaceManager(
+            this, WorkspaceRepository(db),
+            onSettings = { level, saver -> // لكل مساحة مستوى حمايتها ووضع توفيرها
+                protection.applyOverride(level)
+                dataSaver.applyOverride(saver)
+            }
+        ) { id -> TabManager(::createEngine, PrefsSessionStore(this, id), history) }
     }
     val bookmarks: BookmarkRepository by lazy { BookmarkRepository(db) { workspaces.currentId } }
     val shortcuts: ShortcutRepository by lazy { ShortcutRepository(db) { workspaces.currentId } }
+    val categories: CategoryRepository by lazy { CategoryRepository(db) { workspaces.currentId } }
     val siteGroups: SiteGroupRepository by lazy { SiteGroupRepository(db) { workspaces.currentId } }
     val homeSettings: HomeSettingsStore by lazy { HomeSettingsStore(this) }
 
@@ -63,13 +78,20 @@ class VayroApplication : Application() {
     var homeListener: (() -> Unit)? = null
     fun notifyHomeChanged() { homeListener?.invoke() }
     val blockLog: BlockLogRepository by lazy { BlockLogRepository(db) }
-    val protection: ProtectionManager by lazy { ProtectionManager(this, blockLog) }
+    val family: FamilyManager by lazy { FamilyManager(this, FamilyHostsRepository(db)) }
+    val protection: ProtectionManager by lazy {
+        ProtectionManager(this, blockLog).also {
+            it.familyForcesMax = { family.isEnabled } // الوضع العائلي يفرض أقصى حماية
+            it.familyMatcher = { host -> family.matches(host) }
+        }
+    }
 
     // المرحلة 5: التنزيلات وتوفير البيانات
     val downloads: DownloadCenter by lazy {
         DownloadCenter(this, DownloadRepository(db), { geckoFetcher }, MediaStoreSaver(this))
     }
     val dataSaver: DataSaverManager by lazy { DataSaverManager(this) }
+    val extensions: ExtensionManager by lazy { ExtensionManager(UserScriptRepository(db)) }
     val dataUsage: DataUsageTracker by lazy { DataUsageTracker(this) }
 
     // تعديل: مدير التبويبات صار تابعاً لمساحة العمل الحالية

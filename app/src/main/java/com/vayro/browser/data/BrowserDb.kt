@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** قاعدة بيانات محلية للسجل والمفضلة. لا تُرسل أي بيانات خارج الجهاز. */
-class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 4) {
+class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 7) {
 
     private val appContext = context.applicationContext
 
@@ -21,6 +21,8 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         createBlockLog(db)
         createDownloads(db)
         createWorkspaceTables(db)
+        createUserScripts(db)
+        createFamilyHosts(db)
     }
 
     // جديد (v2): سجل الحجب. نخزن اسم المضيف فقط (بدون مسارات أو معاملات) حفاظاً على الخصوصية
@@ -42,16 +44,55 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
 
     // v4: مساحات العمل، الاختصارات، مجموعات المواقع
     private fun createWorkspaceTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE workspaces (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT NOT NULL)")
+        db.execSQL(
+            "CREATE TABLE workspaces (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, emoji TEXT NOT NULL, " +
+                "protection_level TEXT, data_saver TEXT)"
+        )
         // المساحة الافتراضية رقمها 1 دائماً ولا تُحذف
         db.insert("workspaces", null, ContentValues().apply {
             put("id", 1)
             put("name", appContext.getString(com.vayro.browser.R.string.workspace_default))
             put("emoji", "🏠")
         })
-        db.execSQL("CREATE TABLE shortcuts (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL)")
+        db.execSQL(
+            "CREATE TABLE shortcuts (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, title TEXT NOT NULL, " +
+                "url TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'site', category_id INTEGER, description TEXT, platform TEXT, icon TEXT)"
+        )
+        createCategories(db)
         db.execSQL("CREATE TABLE site_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, name TEXT NOT NULL)")
         db.execSQL("CREATE TABLE site_group_items (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, url TEXT NOT NULL, title TEXT)")
+    }
+
+    // v7: نطاقات حظر استوردها المستخدم للحماية العائلية (حتى 50 ألفاً)
+    private fun createFamilyHosts(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE family_hosts (host TEXT PRIMARY KEY)")
+    }
+
+    // v6: تصنيفات شخصية للمواقع والتطبيقات
+    private fun createCategories(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, " +
+                "name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)"
+        )
+    }
+
+    // ترقية v4/v5 → v6: أعمدة جديدة للاختصارات (نوع، تصنيف، وصف، منصة، أيقونة) وجدول التصنيفات
+    private fun upgradeEntries(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE shortcuts ADD COLUMN kind TEXT NOT NULL DEFAULT 'site'")
+        db.execSQL("ALTER TABLE shortcuts ADD COLUMN category_id INTEGER")
+        db.execSQL("ALTER TABLE shortcuts ADD COLUMN description TEXT")
+        db.execSQL("ALTER TABLE shortcuts ADD COLUMN platform TEXT")
+        db.execSQL("ALTER TABLE shortcuts ADD COLUMN icon TEXT")
+        createCategories(db)
+    }
+
+    // v5: إضافات المستخدم (سكربتات وأنماط)
+    private fun createUserScripts(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE user_scripts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, matches TEXT NOT NULL, " +
+                "css TEXT NOT NULL, js TEXT NOT NULL, run_at TEXT NOT NULL, enabled INTEGER NOT NULL, " +
+                "template TEXT, created_at INTEGER NOT NULL)"
+        )
     }
 
     // جديد (v3): جدول التنزيلات (الملفات نفسها تُحفظ في Download/VAYRO وليس في القاعدة)
@@ -68,6 +109,7 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createBlockLog(db)
         if (oldVersion < 3) createDownloads(db)
+        if (oldVersion < 5) createUserScripts(db)
         if (oldVersion < 4) {
             createWorkspaceTables(db)
             // إعادة بناء جدول المفضلة مع نقل بيانات المستخدم كلها إلى المساحة الافتراضية
@@ -79,5 +121,13 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
             )
             db.execSQL("DROP TABLE bookmarks_old")
         }
+        // المسار 4 أو 5 فقط: مسار <4 أنشأ الجداول بالبنية الجديدة أصلاً
+        if (oldVersion in 4..5) upgradeEntries(db)
+        // v7: إعدادات مستقلة لكل مساحة عمل (المسار <4 أنشأ الجدول بالأعمدة أصلاً)
+        if (oldVersion in 4..6) {
+            db.execSQL("ALTER TABLE workspaces ADD COLUMN protection_level TEXT")
+            db.execSQL("ALTER TABLE workspaces ADD COLUMN data_saver TEXT")
+        }
+        if (oldVersion < 7) createFamilyHosts(db)
     }
 }
