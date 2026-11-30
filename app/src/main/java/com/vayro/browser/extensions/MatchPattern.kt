@@ -2,7 +2,8 @@ package com.vayro.browser.extensions
 
 import com.vayro.browser.core.HostUtil
 
-/** أنماط المواقع بصيغة WebExtensions (مثل *://*.example.com/*) والتحقق منها (منطق خالص). */
+// أنماط المواقع بصيغة WebExtensions: مخطط ثم مضيف ثم مسار، والنجمة رمز بديل. (منطق خالص)
+// تنبيه: لا نكتب أمثلة الأنماط داخل التعليقات لأن تتابع الشرطة والنجمة يفتح تعليقاً متداخلاً في Kotlin.
 object MatchPattern {
     const val ALL_URLS = "<all_urls>"
 
@@ -14,7 +15,7 @@ object MatchPattern {
     /** هل النمط يشمل كل المواقع؟ (يُنبَّه المستخدم لهذا قبل التفعيل). */
     fun isAllSites(pattern: String) = pattern == ALL_URLS || ANY_HOST.matches(pattern)
 
-    /** يحوّل سطراً كتبه المستخدم إلى نمط: نطاق عادي (example.com) يصبح *://*.example.com/* ويشمل فروعه. */
+    /** يحوّل سطراً كتبه المستخدم إلى نمط: النطاق العادي (مثل example.com) يصبح نمطاً يشمل النطاق وكل فروعه. */
     fun fromUserInput(line: String): String? {
         val text = line.trim()
         if (text.isEmpty()) return null

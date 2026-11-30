@@ -37,3 +37,8 @@ if [ ${#missing[@]} -gt 0 ]; then
   exit 1
 fi
 echo "كل الملفات موجودة."
+
+# فحص التعليقات غير المغلقة في Kotlin (خطأ سبق وكسر البناء)
+if command -v python3 >/dev/null 2>&1; then
+  python3 scripts/check_kotlin_comments.py || exit 1
+fi
