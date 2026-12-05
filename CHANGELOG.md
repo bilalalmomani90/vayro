@@ -1,5 +1,8 @@
 # سجل التغييرات / Changelog
 
+## 0.19.1 (build 26) - إصلاح استيراد
+- DateTimeFormats: IsoFields تقع في java.time.temporal وليس java.time (خطأ ترجمة من سجل بناء حقيقي؛ ولم يُبلَّغ عن أي خطأ آخر).
+
 ## 0.19.0 (build 25) - نوافذ صفحة إضافية
 - مصادقة HTTP (اسم المستخدم وكلمة المرور)، ومنتقيات التاريخ والوقت (date و month و week و time و datetime-local) بحدود min/max.
 - طلب الوصول إلى التخزين من محتوى مضمَّن (PERMISSION_STORAGE_ACCESS) بسؤال المستخدم بدل الرفض الصامت.

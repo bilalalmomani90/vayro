@@ -1,8 +1,8 @@
 package com.vayro.browser.core
 
-import java.time.IsoFields
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.IsoFields
 import java.util.Locale
 
 /** صيغ حقول التاريخ والوقت في HTML (date، month، week، time، datetime-local). منطق خالص. */
