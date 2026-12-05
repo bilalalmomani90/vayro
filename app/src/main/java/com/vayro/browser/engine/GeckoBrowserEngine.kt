@@ -32,12 +32,14 @@ class GeckoBrowserEngine(
 
     override var listener: BrowserEngine.Listener? = null
     override var permissionHandler: PermissionHandler? = null
+    override var promptHandler: PromptHandler? = null
 
     private val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build())
     private var geckoView: GeckoView? = null
 
     // رابط الصفحة الحالي (لقرارات الحماية) وآخر لمسة للمستخدم (لتمييز النوافذ/التحويلات التلقائية)
     private var currentUrl: String? = null
+    private var lastState: GeckoSession.SessionState? = null // آخر حالة جلسة أبلغ بها المحرك
 
     // أذونات الصفحة الحالية: منها إذن حماية التتبع الذي يُستخدم كاستثناء للموقع
     private var pagePermissions: List<GeckoSession.PermissionDelegate.ContentPermission> = emptyList()
@@ -51,6 +53,10 @@ class GeckoBrowserEngine(
 
     init {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {
+                lastState = sessionState // نخزّن الكائن فقط، والتسلسل يتم عند الحفظ
+            }
+
             override fun onPageStart(session: GeckoSession, url: String) {
                 listener?.onLoadingChanged(true)
             }
@@ -123,6 +129,162 @@ class GeckoBrowserEngine(
 
         // نوافذ منبثقة حجبها Gecko لأنها لم تتبع لمسة: نحجبها ونسجلها
         session.promptDelegate = object : GeckoSession.PromptDelegate {
+            // تنبيه alert: نعرضه ثم نغلقه
+            override fun onAlertPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.AlertPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.alert(prompt.message.orEmpty()) { result.complete(prompt.dismiss()) }
+                return result
+            }
+
+            // تأكيد confirm: موافق أو إلغاء
+            override fun onButtonPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.ButtonPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.confirm(prompt.message.orEmpty()) { ok ->
+                    result.complete(
+                        prompt.confirm(
+                            if (ok) GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE
+                            else GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE
+                        )
+                    )
+                }
+                return result
+            }
+
+            // إدخال نص prompt
+            override fun onTextPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.TextPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.text(prompt.message.orEmpty(), prompt.defaultValue.orEmpty()) { value ->
+                    result.complete(if (value == null) prompt.dismiss() else prompt.confirm(value))
+                }
+                return result
+            }
+
+            // القوائم المنسدلة select: بدونها لا تظهر خيارات القوائم في المواقع
+            override fun onChoicePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.ChoicePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val items = leaves(prompt.choices)
+                if (items.isEmpty()) return GeckoResult.fromValue(prompt.dismiss())
+                val multiple = prompt.type == GeckoSession.PromptDelegate.ChoicePrompt.Type.MULTIPLE
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.choose(items.map { it.label.orEmpty() }, multiple, items.map { it.selected }) { picked ->
+                    result.complete(
+                        when {
+                            picked.isNullOrEmpty() -> prompt.dismiss()
+                            multiple -> prompt.confirm(picked.map { items[it].id }.toTypedArray())
+                            else -> prompt.confirm(items[picked.first()].id)
+                        }
+                    )
+                }
+                return result
+            }
+
+            // اختيار ملفات للرفع <input type=file>
+            override fun onFilePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.FilePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val context = geckoView?.context ?: return GeckoResult.fromValue(prompt.dismiss())
+                val multiple = prompt.type == GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE
+                val mimes = prompt.mimeTypes?.toList().orEmpty().filter { it.contains('/') }
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.pickFiles(mimes, multiple) { uris ->
+                    result.complete(
+                        when {
+                            uris.isNullOrEmpty() -> prompt.dismiss()
+                            multiple -> prompt.confirm(context, uris.toTypedArray())
+                            else -> prompt.confirm(context, uris.first())
+                        }
+                    )
+                }
+                return result
+            }
+
+            // مصادقة HTTP (نافذة اسم المستخدم وكلمة المرور من الخادم)
+            override fun onAuthPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.AuthPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val onlyPassword = (prompt.authOptions.flags and
+                    GeckoSession.PromptDelegate.AuthPrompt.AuthOptions.Flags.ONLY_PASSWORD) != 0
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.credentials(prompt.message.orEmpty(), !onlyPassword) { user, password ->
+                    result.complete(
+                        when {
+                            password == null -> prompt.dismiss()
+                            onlyPassword -> prompt.confirm(password)
+                            else -> prompt.confirm(user.orEmpty(), password)
+                        }
+                    )
+                }
+                return result
+            }
+
+            // حقول التاريخ والوقت
+            override fun onDateTimePrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.DateTimePrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.dismiss())
+                val kind = when (prompt.type) {
+                    GeckoSession.PromptDelegate.DateTimePrompt.Type.DATE -> DateTimeKind.DATE
+                    GeckoSession.PromptDelegate.DateTimePrompt.Type.MONTH -> DateTimeKind.MONTH
+                    GeckoSession.PromptDelegate.DateTimePrompt.Type.WEEK -> DateTimeKind.WEEK
+                    GeckoSession.PromptDelegate.DateTimePrompt.Type.TIME -> DateTimeKind.TIME
+                    GeckoSession.PromptDelegate.DateTimePrompt.Type.DATETIME_LOCAL -> DateTimeKind.DATETIME_LOCAL
+                    else -> return GeckoResult.fromValue(prompt.dismiss())
+                }
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.pickDateTime(
+                    kind, prompt.defaultValue.orEmpty(), prompt.minValue.orEmpty(), prompt.maxValue.orEmpty()
+                ) { value ->
+                    result.complete(if (value == null) prompt.dismiss() else prompt.confirm(value))
+                }
+                return result
+            }
+
+            // مغادرة صفحة فيها تغييرات غير محفوظة
+            override fun onBeforeUnloadPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.BeforeUnloadPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.ALLOW))
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.confirmLeavePage { leave ->
+                    result.complete(prompt.confirm(if (leave) AllowOrDeny.ALLOW else AllowOrDeny.DENY))
+                }
+                return result
+            }
+
+            // إعادة تحميل صفحة نتجت عن إرسال نموذج: يجب سؤال المستخدم قبل إعادة الإرسال
+            override fun onRepostConfirmPrompt(
+                session: GeckoSession,
+                prompt: GeckoSession.PromptDelegate.RepostConfirmPrompt
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.confirmResend { ok ->
+                    result.complete(prompt.confirm(if (ok) AllowOrDeny.ALLOW else AllowOrDeny.DENY))
+                }
+                return result
+            }
+
             override fun onPopupPrompt(
                 session: GeckoSession,
                 prompt: GeckoSession.PromptDelegate.PopupPrompt
@@ -178,12 +340,15 @@ class GeckoBrowserEngine(
                 fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
                 val mime = header("content-type")?.substringBefore(';')?.trim().orEmpty()
                 val name = URLUtil.guessFileName(response.uri, header("content-disposition"), mime.ifBlank { null })
-                try { response.body?.close() } catch (_: Exception) {} // لن نستهلك هذا التدفق
-                val request = DownloadRequest(response.uri, name, mime, header("content-length")?.toLongOrNull() ?: -1L, currentUrl)
+// نمرّر مجرى بيانات المحرك نفسه: هو المصدر الوحيد للروابط blob: و data: وردود النماذج
+                val request = DownloadRequest(
+                    response.uri, name, mime, header("content-length")?.toLongOrNull() ?: -1L, currentUrl, response.body
+                )
                 // تنزيل لم يسبقه لمس خلال 15 ثانية (قد يتأخر الخادم) يُحجب في المتقدم والأقصى
                 if (protection.shouldBlockAutoDownload(currentUrl, recentTouch(DOWNLOAD_TOUCH_WINDOW_MS))) {
                     reportBlock(BlockReason.DOWNLOAD, request.url, currentUrl)
-                    protection.listener?.onDownloadBlocked(request)
+                    try { request.body?.close() } catch (_: Exception) {}
+                    protection.listener?.onDownloadBlocked(request.copy(body = null))
                     return
                 }
                 downloads.request(request)
@@ -229,6 +394,20 @@ class GeckoBrowserEngine(
                     }
                     GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION ->
                         result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                    // وصول محتوى مضمَّن لكوكيز الموقع (الدخول الموحّد): نسأل المستخدم بدل الرفض الصامت
+                    GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> {
+                        val handler = promptHandler
+                        if (handler == null) {
+                            result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                        } else {
+                            handler.confirmStorageAccess(HostUtil.hostOf(perm.uri) ?: perm.uri) { allowed ->
+                                result.complete(
+                                    if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                                    else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                                )
+                            }
+                        }
+                    }
                     // التشغيل التلقائي: يُمنع (مسموع وصامت) عند تفعيل توفير البيانات
                     GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
                     GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE ->
@@ -323,6 +502,29 @@ class GeckoBrowserEngine(
 
     override fun exitFullScreen() = session.exitFullScreen()
 
+    override fun stopLoading() = session.stop()
+
+    override fun saveState(): String? = lastState?.toString()?.takeIf { it.length <= MAX_STATE_CHARS }
+
+    override fun restoreState(state: String): Boolean {
+        val parsed = GeckoSession.SessionState.fromString(state) ?: return false
+        session.restoreState(parsed)
+        return true
+    }
+
+    /** عناصر القائمة القابلة للاختيار فقط (نفرد المجموعات ونتجاهل الفواصل والمعطّل). */
+    private fun leaves(
+        choices: Array<GeckoSession.PromptDelegate.ChoicePrompt.Choice>?
+    ): List<GeckoSession.PromptDelegate.ChoicePrompt.Choice> =
+        choices.orEmpty().flatMap { c ->
+            val sub = c.items
+            when {
+                sub != null -> leaves(sub)
+                c.separator || c.disabled -> emptyList()
+                else -> listOf(c)
+            }
+        }
+
     override fun setDesktopMode(enabled: Boolean, reload: Boolean) {
         val settings = session.settings
         settings.setUserAgentMode(
@@ -381,5 +583,6 @@ class GeckoBrowserEngine(
     private companion object {
         const val TOUCH_WINDOW_MS = 1500L
         const val DOWNLOAD_TOUCH_WINDOW_MS = 15_000L
+        const val MAX_STATE_CHARS = 150_000 // حد حجم الحالة المحفوظة لكل تبويب
     }
 }

@@ -1,10 +1,13 @@
 package com.vayro.browser.ui
 
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.app.PictureInPictureParams
+import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import android.provider.Settings
@@ -14,6 +17,9 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -31,6 +37,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.vayro.browser.R
 import com.vayro.browser.VayroApplication
 import com.vayro.browser.core.AppPrefs
+import com.vayro.browser.core.DateTimeFormats
 import com.vayro.browser.core.HostUtil
 import com.vayro.browser.core.IntentUrls
 import com.vayro.browser.diagnostics.CrashLog
@@ -41,7 +48,9 @@ import com.vayro.browser.databinding.ActivityMainBinding
 import com.vayro.browser.downloads.DownloadCenter
 import com.vayro.browser.downloads.DownloadItem
 import com.vayro.browser.downloads.FileSafety
+import com.vayro.browser.engine.DateTimeKind
 import com.vayro.browser.engine.PermissionHandler
+import com.vayro.browser.engine.PromptHandler
 import com.vayro.browser.home.HomeController
 import com.vayro.browser.workspace.WorkspaceManager
 import com.vayro.browser.engine.SitePermission
@@ -50,7 +59,7 @@ import com.vayro.browser.tabs.Tab
 import com.vayro.browser.tabs.TabManager
 
 class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler, ProtectionManager.Listener,
-    DownloadCenter.UiListener, WorkspaceManager.Listener {
+    DownloadCenter.UiListener, WorkspaceManager.Listener, PromptHandler {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var home: HomeController
@@ -264,6 +273,7 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
             locale = resources.configuration.locales[0].toLanguageTag(),
             protectionLevel = app.protection.level().key,
+            cookies = app.protection.cookiePolicy().key,
             dataSaver = app.dataSaver.mode().key,
             tabs = tabManager.tabs.size,
             privateTabs = tabManager.tabs.count { it.isPrivate }
@@ -308,8 +318,18 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         val state = tab.translation
         val from = state?.detectedLanguage
         val engine = tab.engineOrNull
-        if (engine == null || state == null || !state.canTranslate || from == null) {
+        if (engine == null) {
             Toast.makeText(this, R.string.tr_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (state == null || from == null) {
+            CrashLog.note("translation: page language not detected")
+            Toast.makeText(this, R.string.tr_not_detected, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!state.canTranslate) {
+            CrashLog.note("translation: unsupported source language $from")
+            Toast.makeText(this, getString(R.string.tr_lang_unsupported, from), Toast.LENGTH_LONG).show()
             return
         }
         val to = resources.configuration.locales[0].language
@@ -319,7 +339,10 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         }
         engine.checkTranslationSize(from, to) { size ->
             when {
-                size == null -> Toast.makeText(this, R.string.tr_unavailable, Toast.LENGTH_LONG).show()
+                size == null -> {
+                    CrashLog.note("translation: no model for pair $from -> $to")
+                    Toast.makeText(this, getString(R.string.tr_pair_unavailable, from, to), Toast.LENGTH_LONG).show()
+                }
                 size > 0 -> MaterialAlertDialogBuilder(this)
                     .setMessage(getString(R.string.tr_download_confirm, Formatter.formatShortFileSize(this, size)))
                     .setPositiveButton(R.string.tr_download_go) { _, _ -> startTranslation(engine, from, to, true) }
@@ -457,6 +480,7 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         val tab = tabManager.selected
         val engine = tabManager.activate(tab)
         engine.permissionHandler = this // حوارات الأذونات تظهر من هذه الواجهة
+        engine.promptHandler = this // وحوارات الصفحة (تنبيه، تأكيد، قوائم، ملفات)
         engine.attachTo(binding.engineContainer)
         binding.addressInput.clearFocus()
         starUrl = null
@@ -541,6 +565,14 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
 
     override fun onSelectedTabChanged(old: Tab?, new: Tab) = mountSelected()
 
+    // صفحة تعيد تحميل نفسها بسرعة: أوقفنا التحميل. السبب الأشيع كوكيز محجوبة
+    override fun onReloadLoop(tab: Tab) {
+        if (tab !== tabManager.selected) return
+        Snackbar.make(binding.root, R.string.reload_loop_msg, Snackbar.LENGTH_INDEFINITE)
+            .setAction(R.string.reload_loop_action) { gated { PrivacyBottomSheet().show(supportFragmentManager, "privacy") } }
+            .show()
+    }
+
     override fun onTabUpdated(tab: Tab) {
         if (tab === tabManager.selected) refreshChrome(forceAddress = false)
     }
@@ -620,6 +652,140 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         }
     }
 
+    // ---- PromptHandler: نوافذ الصفحة ----
+
+    private var pendingFilesResult: ((List<Uri>) -> Unit)? = null
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pendingFilesResult?.invoke(uris)
+        pendingFilesResult = null
+    }
+
+    override fun alert(message: String, onDone: () -> Unit) {
+        MaterialAlertDialogBuilder(this)
+            .setMessage(message)
+            .setPositiveButton(R.string.action_ok, null)
+            .setOnDismissListener { onDone() }
+            .show()
+    }
+
+    override fun confirm(message: String, onResult: (Boolean) -> Unit) {
+        var answer = false
+        MaterialAlertDialogBuilder(this)
+            .setMessage(message)
+            .setPositiveButton(R.string.action_ok) { _, _ -> answer = true }
+            .setNegativeButton(R.string.action_cancel, null)
+            .setOnDismissListener { onResult(answer) }
+            .show()
+    }
+
+    override fun text(message: String, default: String, onResult: (String?) -> Unit) {
+        val input = EditText(this).apply { setText(default); setSingleLine() }
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val holder = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 3, pad, 0); addView(input) }
+        var value: String? = null
+        MaterialAlertDialogBuilder(this)
+            .setMessage(message)
+            .setView(holder)
+            .setPositiveButton(R.string.action_ok) { _, _ -> value = input.text.toString() }
+            .setNegativeButton(R.string.action_cancel, null)
+            .setOnDismissListener { onResult(value) }
+            .show()
+    }
+
+    override fun choose(labels: List<String>, multiple: Boolean, preselected: List<Boolean>, onResult: (List<Int>?) -> Unit) {
+        var picked: List<Int>? = null
+        val builder = MaterialAlertDialogBuilder(this)
+        if (multiple) {
+            val checked = BooleanArray(labels.size) { preselected.getOrElse(it) { false } }
+            builder
+                .setMultiChoiceItems(labels.toTypedArray(), checked) { _, index, isChecked -> checked[index] = isChecked }
+                .setPositiveButton(R.string.action_ok) { _, _ -> picked = checked.indices.filter { checked[it] } }
+                .setNegativeButton(R.string.action_cancel, null)
+        } else {
+            builder.setItems(labels.toTypedArray()) { _, which -> picked = listOf(which) }
+        }
+        builder.setOnDismissListener { onResult(picked) }.show()
+    }
+
+    override fun pickFiles(mimeTypes: List<String>, multiple: Boolean, onResult: (List<Uri>?) -> Unit) {
+        pendingFilesResult = { uris ->
+            onResult(if (uris.isEmpty()) null else if (multiple) uris else listOf(uris.first()))
+        }
+        filePicker.launch(mimeTypes.ifEmpty { listOf("*/*") }.toTypedArray())
+    }
+
+    override fun credentials(message: String, askUsername: Boolean, onResult: (String?, String?) -> Unit) {
+        val user = EditText(this).apply {
+            setHint(R.string.prompt_username)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        val password = EditText(this).apply {
+            setHint(R.string.prompt_password)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val pad = (24 * resources.displayMetrics.density).toInt()
+        val holder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 3, pad, 0)
+            if (askUsername) addView(user)
+            addView(password)
+        }
+        var ok = false
+        MaterialAlertDialogBuilder(this)
+            .setMessage(message)
+            .setView(holder)
+            .setPositiveButton(R.string.action_ok) { _, _ -> ok = true }
+            .setNegativeButton(R.string.action_cancel, null)
+            .setOnDismissListener {
+                if (ok) onResult(user.text.toString(), password.text.toString()) else onResult(null, null)
+            }
+            .show()
+    }
+
+    override fun pickDateTime(kind: DateTimeKind, current: String, min: String, max: String, onResult: (String?) -> Unit) {
+        val now = java.util.Calendar.getInstance()
+        val (y, m, d) = DateTimeFormats.parseDate(current)
+            ?: Triple(now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.DAY_OF_MONTH))
+        val (h, mi) = DateTimeFormats.parseTime(current)
+            ?: (now.get(java.util.Calendar.HOUR_OF_DAY) to now.get(java.util.Calendar.MINUTE))
+
+        // الحوار يُغلق عند الاختيار وعند الإلغاء؛ chosen يفرّق بينهما
+        fun showDate(then: (Int, Int, Int) -> Unit) {
+            var chosen = false
+            val dialog = DatePickerDialog(this, { _, yy, mm, dd -> chosen = true; then(yy, mm + 1, dd) }, y, m - 1, d)
+            DateTimeFormats.parseDate(min)?.let { (a, b, c) -> dialog.datePicker.minDate = DateTimeFormats.toMillis(a, b, c) }
+            DateTimeFormats.parseDate(max)?.let { (a, b, c) -> dialog.datePicker.maxDate = DateTimeFormats.toMillis(a, b, c) }
+            dialog.setOnDismissListener { if (!chosen) onResult(null) }
+            dialog.show()
+        }
+
+        fun showTime(then: (Int, Int) -> Unit) {
+            var chosen = false
+            val dialog = TimePickerDialog(this, { _, hh, mm -> chosen = true; then(hh, mm) }, h, mi, true)
+            dialog.setOnDismissListener { if (!chosen) onResult(null) }
+            dialog.show()
+        }
+
+        when (kind) {
+            DateTimeKind.DATE -> showDate { yy, mm, dd -> onResult(DateTimeFormats.formatDate(yy, mm, dd)) }
+            DateTimeKind.MONTH -> showDate { yy, mm, _ -> onResult(DateTimeFormats.formatMonth(yy, mm)) }
+            DateTimeKind.WEEK -> showDate { yy, mm, dd -> onResult(DateTimeFormats.formatWeek(yy, mm, dd)) }
+            DateTimeKind.TIME -> showTime { hh, mm -> onResult(DateTimeFormats.formatTime(hh, mm)) }
+            DateTimeKind.DATETIME_LOCAL -> showDate { yy, mm, dd ->
+                showTime { hh, mm -> onResult(DateTimeFormats.formatDateTime(yy, mm, dd, hh, mm)) }
+            }
+        }
+    }
+
+    override fun confirmStorageAccess(site: String, onResult: (Boolean) -> Unit) =
+        confirm(getString(R.string.prompt_storage_access, site), onResult)
+
+    override fun confirmLeavePage(onResult: (Boolean) -> Unit) = confirm(getString(R.string.prompt_leave_page), onResult)
+
+    override fun confirmResend(onResult: (Boolean) -> Unit) = confirm(getString(R.string.prompt_resend_form), onResult)
+
     // ---- PermissionHandler: أذونات الكاميرا والميكروفون والموقع ----
 
     override fun requestSitePermission(host: String, kinds: Set<SitePermission>, result: (Boolean) -> Unit) {
@@ -689,7 +855,10 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
         app.homeListener = null
         app.workspaces.listener = null
         // لا نترك مراجع لهذه الواجهة داخل المحركات بعد تدميرها
-        tabManager.tabs.forEach { it.engineOrNull?.permissionHandler = null }
+        tabManager.tabs.forEach {
+            it.engineOrNull?.permissionHandler = null
+            it.engineOrNull?.promptHandler = null
+        }
         // نفصل العرض فقط؛ الجلسات تبقى حية في TabManager
         tabManager.selected.engineOrNull?.detach()
         super.onDestroy()

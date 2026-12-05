@@ -10,6 +10,7 @@ data class DiagnosticsInfo(
     val device: String,
     val locale: String,
     val protectionLevel: String,
+    val cookies: String,
     val dataSaver: String,
     val tabs: Int,
     val privateTabs: Int
@@ -24,7 +25,7 @@ object DiagnosticsReport {
         appendLine("Android: ${info.androidRelease} (API ${info.sdk})")
         appendLine("Device: ${info.device}")
         appendLine("Locale: ${info.locale}")
-        appendLine("Protection: ${info.protectionLevel} | Data saver: ${info.dataSaver}")
+        appendLine("Protection: ${info.protectionLevel} | Cookies: ${info.cookies} | Data saver: ${info.dataSaver}")
         appendLine("Tabs: ${info.tabs} (private: ${info.privateTabs})")
         if (events.isNotBlank()) {
             appendLine()

@@ -351,4 +351,15 @@
     <string name="family_no_private">التبويبات الخاصة معطّلة أثناء الحماية العائلية</string>
     <string name="action_ok">موافق</string>
     <string name="ws_follow_global">اتبع العام</string>
+    <!-- المرحلة 23: إصلاحات من أول تجربة على الهاتف -->
+    <string name="prompt_leave_page">مغادرة هذه الصفحة؟ قد لا تُحفظ تغييراتك.</string>
+    <string name="prompt_resend_form">تحتاج هذه الصفحة إلى إعادة إرسال النموذج الذي أرسلته. المتابعة؟</string>
+    <string name="reload_loop_msg">هذه الصفحة تعيد تحميل نفسها باستمرار فأوقفتُ التحميل. السبب الأشيع أن الكوكيز محجوبة.</string>
+    <string name="reload_loop_action">إعدادات الخصوصية</string>
+    <string name="tr_not_detected">لم تُكتشف لغة الصفحة. انتظر حتى يكتمل تحميلها ثم أعد المحاولة. الصفحات القصيرة جداً لا تُكتشف لغتها.</string>
+    <string name="tr_lang_unsupported">الترجمة من اللغة %1$s غير مدعومة على هذا الجهاز</string>
+    <string name="tr_pair_unavailable">لا يتوفر نموذج ترجمة من %1$s إلى %2$s</string>
+    <string name="prompt_username">اسم المستخدم</string>
+    <string name="prompt_password">كلمة المرور</string>
+    <string name="prompt_storage_access">هل تسمح للمحتوى المضمَّن في %1$s باستعمال كوكيز الموقع وبياناته هناك؟ تحتاج بعض أنظمة تسجيل الدخول هذا.</string>
 </resources>

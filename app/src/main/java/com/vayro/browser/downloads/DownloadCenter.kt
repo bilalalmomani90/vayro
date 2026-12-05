@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.vayro.browser.core.UrlResolver
 import com.vayro.browser.data.DownloadRepository
+import com.vayro.browser.diagnostics.CrashLog
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -35,6 +36,7 @@ class DownloadCenter(
     private val pool = Executors.newFixedThreadPool(MAX_PARALLEL)
     private val observers = CopyOnWriteArrayList<(List<DownloadItem>) -> Unit>()
     private val controls = HashMap<Long, TransferControl>()
+    private val bodies = HashMap<Long, java.io.InputStream>() // مجاري المحرك بانتظار بدء النقل
     private val lastPersist = HashMap<Long, Long>()
     private val partsDir = File(context.filesDir, "downloads").apply { mkdirs() }
     private var items: List<DownloadItem> = emptyList()
@@ -72,7 +74,9 @@ class DownloadCenter(
     // ---- بدء التنزيل ----
     /** يُستدعى من المحرك عند وصول ملف للتنزيل. */
     fun request(request: DownloadRequest) {
-        if (!UrlResolver.isWebUrl(request.url)) {
+        // سجل محلي لتشخيص التنزيلات (نوع الرابط فقط، بلا عنوان)
+        CrashLog.note("download requested: scheme=${request.url.substringBefore(':')} body=${request.body != null}")
+        if (!UrlResolver.isWebUrl(request.url) && request.body == null) {
             uiListener?.onUnsupported() // روابط blob: و data: غير مدعومة بعد
             return
         }
@@ -98,6 +102,7 @@ class DownloadCenter(
         repo.insert(draft) { id ->
             items = listOf(draft.copy(id = id)) + items
             notifyObservers()
+            request.body?.let { bodies[id] = it }
             uiListener?.onDownloadStarted(draft.fileName)
             startTransfer(id)
         }
@@ -114,15 +119,17 @@ class DownloadCenter(
         ensureService()
 
         // لقطة من العنصر تُمرَّر للخيط الخلفي: القائمة نفسها لا تُقرأ إلا من الخيط الرئيسي
-        pool.execute { runTransfer(item, control) }
+        val body = bodies.remove(id)
+        pool.execute { runTransfer(item, control, body) }
     }
 
-    private fun runTransfer(item: DownloadItem, control: TransferControl) {
+    private fun runTransfer(item: DownloadItem, control: TransferControl, body: java.io.InputStream?) {
         val id = item.id
         val part = File(partsDir, "$id.part")
         main.post { if (!control.canceled) update(id) { it.copy(status = DownloadStatus.RUNNING) } }
 
-        val result = DownloadWorker(fetcherProvider()).run(
+        val fetcher = if (body != null) BodyFirstFetcher(body, item.totalBytes, fetcherProvider) else fetcherProvider()
+        val result = DownloadWorker(fetcher).run(
             item.url, item.referrer, part, control,
             onInfo = { info ->
                 main.post {

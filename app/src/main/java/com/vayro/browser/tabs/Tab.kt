@@ -18,6 +18,8 @@ class Tab(val id: Long, val isPrivate: Boolean, private val createEngine: (Tab) 
     var translation: PageTranslationState? = null // حالة ترجمة الصفحة الحالية
     var desktopMode = false // وضع موقع سطح المكتب لهذا التبويب
     var openerId: Long? = null // التبويب الذي فُتح هذا التبويب منه (رابط target=_blank)
+    var pendingState: String? = null // حالة جلسة محفوظة تُستعاد عند أول استعمال
+    val loopDetector = LoadLoopDetector()
     var isFullScreen = false // الصفحة في وضع ملء الشاشة (فيديو)
     var progress = 0
 

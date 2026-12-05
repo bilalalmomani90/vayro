@@ -130,3 +130,23 @@ class DownloadWorker(
         const val PROGRESS_INTERVAL_MS = 400L
     }
 }
+
+/**
+ * أول طلب يُخدَّم من مجرى البيانات الذي سلّمه المحرك (المصدر الوحيد لروابط blob: و data: وردود النماذج)،
+ * وأي طلب لاحق (استكمال) يذهب للجالب العادي.
+ */
+class BodyFirstFetcher(
+    private var body: InputStream?,
+    private val length: Long,
+    private val fallback: () -> Fetcher
+) : Fetcher {
+    override fun open(url: String, rangeStart: Long, referrer: String?): FetchResponse {
+        val first = body
+        if (first != null && rangeStart == 0L) {
+            body = null
+            val headers = if (length >= 0) mapOf("Content-Length" to length.toString()) else emptyMap()
+            return FetchResponse(200, headers, first)
+        }
+        return fallback().open(url, rangeStart, referrer)
+    }
+}

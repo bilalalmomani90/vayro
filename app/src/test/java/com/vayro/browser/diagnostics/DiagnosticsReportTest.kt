@@ -8,7 +8,7 @@ class DiagnosticsReportTest {
 
     private val info = DiagnosticsInfo(
         appVersion = "0.8.0", appBuild = 10, geckoView = "143.0", androidRelease = "14", sdk = 34,
-        device = "Google Pixel", locale = "ar", protectionLevel = "advanced", dataSaver = "off", tabs = 3, privateTabs = 1
+        device = "Google Pixel", locale = "ar", protectionLevel = "advanced", cookies = "trackers", dataSaver = "off", tabs = 3, privateTabs = 1
     )
 
     @Test fun includesCoreFields() {

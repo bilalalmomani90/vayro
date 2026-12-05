@@ -67,5 +67,6 @@ data class DownloadRequest(
     val fileName: String,
     val mime: String,
     val contentLength: Long,
-    val referrer: String?
+    val referrer: String?,
+    val body: java.io.InputStream? = null // مجرى بيانات المحرك لروابط blob و data والنماذج
 )

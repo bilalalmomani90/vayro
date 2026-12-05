@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class SavedTab(val url: String?, val title: String?)
+data class SavedTab(val url: String?, val title: String?, val state: String? = null)
 data class SavedSession(val tabs: List<SavedTab>, val selectedIndex: Int)
 
 /** تخزين جلسة التبويبات لاستعادتها بعد إغلاق التطبيق. */
@@ -26,7 +26,8 @@ class PrefsSessionStore(context: Context, workspaceId: Long = 1L) : SessionStore
                 val o = arr.getJSONObject(i)
                 SavedTab(
                     if (o.isNull("url")) null else o.getString("url"),
-                    if (o.isNull("title")) null else o.getString("title")
+                    if (o.isNull("title")) null else o.getString("title"),
+                    if (o.isNull("state")) null else o.getString("state")
                 )
             }
             SavedSession(tabs, root.optInt("selected", 0))
@@ -38,7 +39,7 @@ class PrefsSessionStore(context: Context, workspaceId: Long = 1L) : SessionStore
     override fun save(session: SavedSession) {
         val arr = JSONArray()
         session.tabs.forEach { t ->
-            arr.put(JSONObject().put("url", t.url ?: JSONObject.NULL).put("title", t.title ?: JSONObject.NULL))
+            arr.put(JSONObject().put("url", t.url ?: JSONObject.NULL).put("title", t.title ?: JSONObject.NULL).put("state", t.state ?: JSONObject.NULL))
         }
         val root = JSONObject().put("tabs", arr).put("selected", session.selectedIndex)
         prefs.edit().putString(key, root.toString()).apply()

@@ -351,4 +351,15 @@
     <string name="family_no_private">Private tabs are turned off while family protection is on</string>
     <string name="action_ok">OK</string>
     <string name="ws_follow_global">Follow global</string>
+    <!-- المرحلة 23: إصلاحات من أول تجربة على الهاتف -->
+    <string name="prompt_leave_page">Leave this page? Changes you made may not be saved.</string>
+    <string name="prompt_resend_form">This page needs to resend the form you submitted. Continue?</string>
+    <string name="reload_loop_msg">This page keeps reloading itself, so loading was stopped. This usually means cookies are blocked.</string>
+    <string name="reload_loop_action">Privacy settings</string>
+    <string name="tr_not_detected">The page language wasn\'t detected. Wait for the page to finish loading and try again. Very short pages can\'t be detected.</string>
+    <string name="tr_lang_unsupported">Translating from %1$s isn\'t supported on this device</string>
+    <string name="tr_pair_unavailable">No translation model is available for %1$s to %2$s</string>
+    <string name="prompt_username">Username</string>
+    <string name="prompt_password">Password</string>
+    <string name="prompt_storage_access">Allow embedded content on %1$s to use your cookies and site data there? Some sign-in systems need this.</string>
 </resources>

@@ -5,6 +5,7 @@ import com.vayro.browser.data.HistorySink
 import com.vayro.browser.engine.BrowserEngine
 import com.vayro.browser.engine.PageTranslationState
 import com.vayro.browser.engine.PermissionHandler
+import com.vayro.browser.engine.PromptHandler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -15,6 +16,13 @@ import org.junit.Test
 private class FakeEngine : BrowserEngine {
     override var listener: BrowserEngine.Listener? = null
     override var permissionHandler: PermissionHandler? = null
+    override var promptHandler: PromptHandler? = null
+    var stopped = 0
+    var stateToSave: String? = null
+    val restored = mutableListOf<String>()
+    override fun stopLoading() { stopped++ }
+    override fun saveState(): String? = stateToSave
+    override fun restoreState(state: String): Boolean { restored.add(state); return true }
     val loaded = mutableListOf<String>()
     var released = false
     override fun attachTo(container: ViewGroup) {}
@@ -205,6 +213,31 @@ class TabManagerTest {
         assertNull(m.selected.pendingUrl)
         assertTrue(engine.released)
         assertNull(m.selected.engineOrNull)
+    }
+
+    @Test fun restoredTabUsesSavedStateInsteadOfReloadingTheUrl() {
+        val saved = SavedSession(listOf(SavedTab("https://a.com", "A", "STATE-A")), 0)
+        val m = manager(FakeStore(saved))
+        val engine = m.activate(m.selected) as FakeEngine
+        assertEquals(listOf("STATE-A"), engine.restored)
+        assertTrue(engine.loaded.isEmpty()) // لم نعد تحميل الرابط: السجل والتمرير استُعيدا
+    }
+
+    @Test fun persistWritesTheEngineState() {
+        val store = FakeStore()
+        val m = manager(store)
+        m.loadInSelected("https://a.com")
+        engines[0].stateToSave = "LIVE-STATE"
+        m.persist()
+        assertEquals("LIVE-STATE", store.saved!!.tabs[0].state)
+    }
+
+    @Test fun reloadLoopStopsLoading() {
+        val m = manager()
+        m.loadInSelected("https://a.com")
+        val engine = engines[0]
+        repeat(10) { engine.listener!!.onLoadingChanged(true) } // عشر بدايات تحميل متتالية
+        assertEquals(1, engine.stopped)
     }
 
     @Test fun sessionIsPersistedOnChanges() {

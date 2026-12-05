@@ -1,5 +1,6 @@
 package com.vayro.browser.engine
 
+import android.net.Uri
 import android.view.ViewGroup
 
 /** حالة ترجمة الصفحة كما يبلّغها محرك الترجمة المحلي (داخل الجهاز). */
@@ -9,6 +10,29 @@ data class PageTranslationState(
     val isTranslated: Boolean,     // هل الصفحة مترجمة الآن؟
     val error: String?
 )
+
+/**
+ * تنفّذها الواجهة لعرض نوافذ الصفحة: التنبيه والتأكيد وإدخال النص والقوائم المنسدلة واختيار الملفات
+ * وسؤال مغادرة الصفحة وإعادة إرسال النموذج. بدونها تفشل مواقع كثيرة صامتةً.
+ */
+/** أنواع حقول التاريخ والوقت في الصفحة. */
+enum class DateTimeKind { DATE, MONTH, WEEK, TIME, DATETIME_LOCAL }
+
+interface PromptHandler {
+    fun alert(message: String, onDone: () -> Unit)
+    fun confirm(message: String, onResult: (Boolean) -> Unit)
+    fun text(message: String, default: String, onResult: (String?) -> Unit)
+    /** قائمة اختيار (select). النتيجة: فهارس المختار، أو null عند الإلغاء. */
+    fun choose(labels: List<String>, multiple: Boolean, preselected: List<Boolean>, onResult: (List<Int>?) -> Unit)
+    fun pickFiles(mimeTypes: List<String>, multiple: Boolean, onResult: (List<Uri>?) -> Unit)
+    /** مصادقة HTTP: اسم مستخدم وكلمة مرور (أو كلمة المرور وحدها)؛ القيمتان null عند الإلغاء. */
+    fun credentials(message: String, askUsername: Boolean, onResult: (String?, String?) -> Unit)
+    fun pickDateTime(kind: DateTimeKind, current: String, min: String, max: String, onResult: (String?) -> Unit)
+    /** محتوى مضمَّن يطلب استعمال كوكيز الموقع (تحتاجه بعض أنظمة الدخول الموحّد). */
+    fun confirmStorageAccess(site: String, onResult: (Boolean) -> Unit)
+    fun confirmLeavePage(onResult: (Boolean) -> Unit)
+    fun confirmResend(onResult: (Boolean) -> Unit)
+}
 
 /** أنواع أذونات المواقع التي تعالجها الواجهة. */
 enum class SitePermission { CAMERA, MICROPHONE, LOCATION }
@@ -40,6 +64,7 @@ interface BrowserEngine {
 
     var listener: Listener?
     var permissionHandler: PermissionHandler? // جديد (المرحلة 4)
+    var promptHandler: PromptHandler?
 
     fun attachTo(container: ViewGroup)
     fun detach()
@@ -48,6 +73,15 @@ interface BrowserEngine {
     fun goBack()
     fun goForward()
     fun exitFullScreen()
+
+    /** إيقاف التحميل الجاري (يُستعمل عند كشف حلقة إعادة تحميل). */
+    fun stopLoading()
+
+    /** حالة الجلسة الكاملة (السجل ومواضع التمرير) كنص للحفظ، أو null. */
+    fun saveState(): String?
+
+    /** استعادة حالة محفوظة؛ false إن تعذّرت فيُحمَّل الرابط بدلها. */
+    fun restoreState(state: String): Boolean
 
     /** وضع موقع سطح المكتب (وكيل مستخدم سطح المكتب + إطار عرض سطح المكتب). reload=false عند إنشاء الجلسة. */
     fun setDesktopMode(enabled: Boolean, reload: Boolean)

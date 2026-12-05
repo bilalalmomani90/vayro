@@ -2,6 +2,7 @@ package com.vayro.browser.tabs
 
 import com.vayro.browser.core.UrlResolver
 import com.vayro.browser.data.HistorySink
+import com.vayro.browser.diagnostics.CrashLog
 import com.vayro.browser.engine.BrowserEngine
 import com.vayro.browser.engine.PageTranslationState
 
@@ -18,6 +19,7 @@ class TabManager(
         fun onTabsChanged()
         fun onSelectedTabChanged(old: Tab?, new: Tab)
         fun onTabUpdated(tab: Tab)
+        fun onReloadLoop(tab: Tab) {} // صفحة تعيد تحميل نفسها بسرعة فأوقفنا التحميل
     }
 
     var listener: Listener? = null
@@ -34,7 +36,7 @@ class TabManager(
         // استعادة التبويبات المحفوظة (بدون إنشاء محركات: التحميل كسول)
         val saved = store.load()
         if (saved != null && saved.tabs.isNotEmpty()) {
-            saved.tabs.forEach { _tabs.add(createTab(it.url, it.title, false)) }
+            saved.tabs.forEach { _tabs.add(createTab(it.url, it.title, false, it.state)) }
             selected = _tabs[saved.selectedIndex.coerceIn(0, _tabs.size - 1)]
         } else {
             val first = createTab(null, null, false)
@@ -43,7 +45,7 @@ class TabManager(
         }
     }
 
-    private fun createTab(url: String?, title: String?, isPrivate: Boolean): Tab {
+    private fun createTab(url: String?, title: String?, isPrivate: Boolean, state: String? = null): Tab {
         val tab = Tab(nextId++, isPrivate) { t ->
             engineFactory(t.isPrivate).also {
                 it.listener = TabListener(t)
@@ -53,12 +55,21 @@ class TabManager(
         tab.url = url
         tab.title = title
         tab.pendingUrl = url
+        tab.pendingState = state
         return tab
     }
 
     /** يعيد محرك التبويب (ينشئه عند الحاجة) ويحمّل الرابط المستعاد إن وُجد. */
     fun activate(tab: Tab): BrowserEngine {
         val engine = tab.engine()
+        // الأولوية لاستعادة الحالة الكاملة (السجل ومواضع التمرير)، وإلا نحمّل الرابط
+        tab.pendingState?.let { state ->
+            tab.pendingState = null
+            if (engine.restoreState(state)) {
+                tab.pendingUrl = null
+                return engine
+            }
+        }
         tab.pendingUrl?.let {
             tab.pendingUrl = null
             engine.loadUrl(it)
@@ -126,6 +137,7 @@ class TabManager(
         tab.url = null
         tab.title = null
         tab.pendingUrl = null
+        tab.pendingState = null
         tab.canGoBack = false
         tab.canGoForward = false
         tab.isLoading = false
@@ -145,6 +157,7 @@ class TabManager(
     fun loadInSelected(url: String) {
         val tab = selected
         tab.pendingUrl = null
+        tab.pendingState = null
         tab.url = url
         tab.title = null
         activate(tab).loadUrl(url)
@@ -170,11 +183,14 @@ class TabManager(
     }
 
     /** حفظ الجلسة: التبويبات الخاصة لا تُحفظ أبداً. */
+    /** حالة التبويب للحفظ: من المحرك الحي إن وُجد، وإلا الحالة المحفوظة التي لم تُستعَد بعد. */
+    private fun stateOf(tab: Tab): String? = tab.engineOrNull?.saveState() ?: tab.pendingState
+
     fun persist() {
         val saved = _tabs.filter { !it.isPrivate }
         store.save(
             SavedSession(
-                saved.map { SavedTab(it.url, it.title) },
+                saved.map { SavedTab(it.url, it.title, stateOf(it)) },
                 saved.indexOf(selected).coerceAtLeast(0)
             )
         )
@@ -220,6 +236,12 @@ class TabManager(
 
         override fun onLoadingChanged(isLoading: Boolean) {
             tab.isLoading = isLoading
+            if (isLoading && tab.loopDetector.record(System.currentTimeMillis())) {
+                // صفحة تعيد تحميل نفسها بسرعة (غالباً الكوكيز محجوبة): نوقف التحميل وننبّه المستخدم
+                CrashLog.note("reload loop detected and stopped")
+                tab.engineOrNull?.stopLoading()
+                listener?.onReloadLoop(tab)
+            }
             if (!isLoading) {
                 tab.crashCount = 0 // اكتمل تحميل سليم
                 // السجل: عند انتهاء التحميل، لصفحات الويب فقط، وليس في التبويب الخاص
@@ -254,6 +276,7 @@ class TabManager(
             tab.isFullScreen = false
             tab.canGoBack = false
             tab.canGoForward = false
+            tab.pendingState = null
             tab.pendingUrl = if (tab.crashCount <= MAX_CRASH_RELOADS) url else null
             if (tab === selected) listener?.onSelectedTabChanged(tab, tab) // يعيد تركيب العرض وتحميل الصفحة
             else listener?.onTabUpdated(tab)
