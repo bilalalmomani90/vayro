@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** قاعدة بيانات محلية للسجل والمفضلة. لا تُرسل أي بيانات خارج الجهاز. */
-class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 7) {
+class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 8) {
 
     private val appContext = context.applicationContext
 
@@ -23,6 +23,7 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         createWorkspaceTables(db)
         createUserScripts(db)
         createFamilyHosts(db)
+        createNotes(db)
     }
 
     // جديد (v2): سجل الحجب. نخزن اسم المضيف فقط (بدون مسارات أو معاملات) حفاظاً على الخصوصية
@@ -61,6 +62,14 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         createCategories(db)
         db.execSQL("CREATE TABLE site_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, name TEXT NOT NULL)")
         db.execSQL("CREATE TABLE site_group_items (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, url TEXT NOT NULL, title TEXT)")
+    }
+
+    // v8: ملاحظات المستخدم (أداة الملاحظات)
+    private fun createNotes(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, " +
+                "updated_at INTEGER NOT NULL)"
+        )
     }
 
     // v7: نطاقات حظر استوردها المستخدم للحماية العائلية (حتى 50 ألفاً)
@@ -129,5 +138,6 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
             db.execSQL("ALTER TABLE workspaces ADD COLUMN data_saver TEXT")
         }
         if (oldVersion < 7) createFamilyHosts(db)
+        if (oldVersion < 8) createNotes(db)
     }
 }

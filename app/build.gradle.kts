@@ -53,6 +53,8 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     // المرحلة 2: قوائم التبويبات والسجل والمفضلة
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    // مولّد QR (مكتبة صغيرة تعمل محلياً بلا شبكة)
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     // org.json الحقيقي لاختبارات ترميز الإضافات (نسخة أندرويد في اختبارات JVM لا تعمل)
     testImplementation("org.json:json:20231013")

@@ -57,6 +57,11 @@ class ExtensionsBottomSheet : BottomSheetDialogFragment() {
         binding.codeButton.setOnClickListener { showEditor(null) }
         binding.importButton.setOnClickListener { showImport() }
         binding.logButton.setOnClickListener { showLog() }
+        binding.addonsButton.setOnClickListener {
+            val fm = requireActivity().supportFragmentManager
+            dismiss()
+            AddonsBottomSheet().show(fm, "addons")
+        }
     }
 
     override fun onStart() {

@@ -20,6 +20,7 @@
     <item android:id="@+id/menu_workspaces" android:title="@string/menu_workspaces" />
     <item android:id="@+id/menu_add_shortcut" android:title="@string/menu_add_shortcut" />
     <item android:id="@+id/menu_add_to_group" android:title="@string/menu_add_to_group" />
+    <item android:id="@+id/menu_tools" android:title="@string/menu_tools" />
     <item android:id="@+id/menu_extensions" android:title="@string/menu_extensions" />
     <item android:id="@+id/menu_downloads" android:title="@string/menu_downloads" />
     <item android:id="@+id/menu_data_saver" android:title="@string/menu_data_saver" />

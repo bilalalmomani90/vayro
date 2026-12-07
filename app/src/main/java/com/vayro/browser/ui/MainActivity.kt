@@ -216,6 +216,7 @@ class MainActivity : AppCompatActivity(), TabManager.Listener, PermissionHandler
                     R.id.menu_workspaces -> WorkspacesBottomSheet().show(supportFragmentManager, "workspaces")
                     R.id.menu_add_shortcut -> addPageToShortcuts()
                     R.id.menu_add_to_group -> addPageToGroup()
+                    R.id.menu_tools -> ToolsBottomSheet().show(supportFragmentManager, "tools")
                     R.id.menu_extensions -> gated { ExtensionsBottomSheet().show(supportFragmentManager, "extensions") }
                     R.id.menu_downloads -> DownloadsBottomSheet().show(supportFragmentManager, "downloads")
                     R.id.menu_data_saver ->

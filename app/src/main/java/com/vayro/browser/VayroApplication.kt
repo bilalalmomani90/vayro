@@ -9,9 +9,11 @@ import com.vayro.browser.data.BookmarkRepository
 import com.vayro.browser.data.BrowserDb
 import com.vayro.browser.data.CategoryRepository
 import com.vayro.browser.data.FamilyHostsRepository
+import com.vayro.browser.data.NoteRepository
 import com.vayro.browser.family.FamilyManager
 import com.vayro.browser.data.ShortcutRepository
 import com.vayro.browser.data.UserScriptRepository
+import com.vayro.browser.engine.GeckoAddons
 import com.vayro.browser.engine.GeckoUserScriptsHost
 import com.vayro.browser.extensions.ExtensionManager
 import com.vayro.browser.data.SiteGroupRepository
@@ -78,6 +80,7 @@ class VayroApplication : Application() {
     var homeListener: (() -> Unit)? = null
     fun notifyHomeChanged() { homeListener?.invoke() }
     val blockLog: BlockLogRepository by lazy { BlockLogRepository(db) }
+    val notes: NoteRepository by lazy { NoteRepository(db) }
     val family: FamilyManager by lazy { FamilyManager(this, FamilyHostsRepository(db)) }
     val protection: ProtectionManager by lazy {
         ProtectionManager(this, blockLog).also {
@@ -91,6 +94,7 @@ class VayroApplication : Application() {
         DownloadCenter(this, DownloadRepository(db), { geckoFetcher }, MediaStoreSaver(this))
     }
     val dataSaver: DataSaverManager by lazy { DataSaverManager(this) }
+    val addons: GeckoAddons by lazy { GeckoAddons(geckoRuntime) }
     val extensions: ExtensionManager by lazy { ExtensionManager(UserScriptRepository(db)) }
     val dataUsage: DataUsageTracker by lazy { DataUsageTracker(this) }
 
