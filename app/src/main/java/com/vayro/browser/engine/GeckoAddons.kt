@@ -58,9 +58,9 @@ class GeckoAddons(private val runtime: GeckoRuntime) {
         id = ext.id,
         name = ext.metaData?.name ?: ext.id,
         version = ext.metaData?.version.orEmpty(),
-        enabled = ext.isEnabled,
-        permissions = ext.metaData?.permissions?.toList().orEmpty(),
-        origins = ext.metaData?.origins?.toList().orEmpty()
+        enabled = ext.metaData?.enabled ?: false,
+        permissions = ext.metaData?.requiredPermissions?.toList().orEmpty(),
+        origins = ext.metaData?.requiredOrigins?.toList().orEmpty()
     )
 
     /** الإضافات المثبَّتة بيد المستخدم (دون المدمجة في التطبيق). */
@@ -79,7 +79,7 @@ class GeckoAddons(private val runtime: GeckoRuntime) {
         controller.install(url).accept(
             { done(true) },
             { error ->
-                CrashLog.note("addon install failed: " + error.javaClass.simpleName) // نوع الخطأ فقط
+                CrashLog.note("addon install failed: " + error?.javaClass?.simpleName) // نوع الخطأ فقط
                 done(false)
             }
         )

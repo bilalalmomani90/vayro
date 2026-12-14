@@ -60,7 +60,6 @@ class SiteNotifications(private val context: Context) : WebNotificationDelegate 
         }
         live[notification.tag] = notification
         while (live.size > MAX_LIVE) live.remove(live.keys.first()) // لا نحتفظ بعدد غير محدود
-        notification.show()
     }
 
     override fun onCloseNotification(notification: WebNotification) {

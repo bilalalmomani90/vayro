@@ -43,4 +43,7 @@ if command -v python3 >/dev/null 2>&1; then
   python3 scripts/check_kotlin_comments.py || exit 1
   python3 scripts/check_resources.py || exit 1
   python3 scripts/check_kotlin_decls.py || exit 1
+  python3 scripts/check_interfaces.py || exit 1
+  python3 scripts/check_members.py || exit 1
+  python3 scripts/check_string_args.py || exit 1
 fi
