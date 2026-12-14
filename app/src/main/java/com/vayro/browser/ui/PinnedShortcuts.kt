@@ -18,18 +18,26 @@ import com.vayro.browser.R
 
 /**
  * يضيف موقعاً إلى الشاشة الرئيسية للهاتف كاختصار يشبه التطبيق.
- * الاختصار يفتح الموقع داخل VAYRO في تبويب جديد (تجربة "تطبيق" بحسب إمكانيات النظام).
+ * الاختصار إما يفتح الموقع في تبويب جديد داخل VAYRO، أو في نافذة تطبيق مستقلة بلا شريط عنوان.
  * الأيقونة حرف أول على تدرج الهوية، ولا تُجلب أي أيقونة من الإنترنت.
  */
 object PinnedShortcuts {
 
     /** يطلب من النظام إضافة الاختصار؛ يعيد false إذا كانت الشاشة الرئيسية لا تدعم ذلك. */
-    fun pin(context: Context, url: String, label: String): Boolean {
+    fun pin(context: Context, url: String, label: String, asApp: Boolean = false): Boolean {
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
-        val intent = Intent(context, MainActivity::class.java)
-            .setAction(Intent.ACTION_VIEW)
-            .setData(Uri.parse(url))
-        val info = ShortcutInfoCompat.Builder(context, "site_${url.hashCode()}")
+        val intent = if (asApp) {
+            // نافذة مستقلة: نشاط خاص يعرض الموقع بلا شريط عنوان
+            Intent(context, WebAppActivity::class.java)
+                .setAction(WebAppActivity.ACTION_OPEN)
+                .setData(Uri.parse(url))
+                .putExtra(WebAppActivity.EXTRA_TITLE, label)
+        } else {
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
+                .setData(Uri.parse(url))
+        }
+        val info = ShortcutInfoCompat.Builder(context, (if (asApp) "app_" else "site_") + url.hashCode())
             .setShortLabel(label.take(MAX_SHORT_LABEL))
             .setLongLabel(label)
             .setIcon(IconCompat.createWithAdaptiveBitmap(icon(context, label)))

@@ -53,6 +53,15 @@
             </intent-filter>
         </activity>
 
+        <!-- المرحلة 29: موقع يعمل كتطبيق بنافذة مستقلة؛ كل موقع يأخذ مهمته الخاصة في قائمة التطبيقات الأخيرة -->
+        <activity
+            android:name=".ui.WebAppActivity"
+            android:exported="false"
+            android:documentLaunchMode="intoExisting"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".downloads.DownloadService"
             android:exported="false"

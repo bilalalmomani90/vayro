@@ -11,7 +11,9 @@ import com.vayro.browser.diagnostics.CrashLog
 import com.vayro.browser.downloads.DownloadCenter
 import com.vayro.browser.downloads.DownloadRequest
 import com.vayro.browser.protection.ProtectionManager
+import com.vayro.browser.passwords.LoginMatch
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.Autocomplete
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -215,6 +217,37 @@ class GeckoBrowserEngine(
                 return result
             }
 
+            // بعد تسجيل دخول: هل تحفظ كلمة المرور؟
+            override fun onLoginSave(
+                session: GeckoSession,
+                request: GeckoSession.PromptDelegate.AutocompleteRequest<Autocomplete.LoginSaveOption>
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(request.dismiss())
+                val option = request.options.firstOrNull() ?: return GeckoResult.fromValue(request.dismiss())
+                val entry = option.value
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.confirmSaveLogin(LoginMatch.host(entry.origin.orEmpty()), entry.username.orEmpty()) { save ->
+                    result.complete(if (save) request.confirm(option) else request.dismiss())
+                }
+                return result
+            }
+
+            // أكثر من حساب محفوظ لهذا الموقع: يختار المستخدم أيها يملأ
+            override fun onLoginSelect(
+                session: GeckoSession,
+                request: GeckoSession.PromptDelegate.AutocompleteRequest<Autocomplete.LoginSelectOption>
+            ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
+                val handler = promptHandler ?: return GeckoResult.fromValue(request.dismiss())
+                val options = request.options
+                if (options.isEmpty()) return GeckoResult.fromValue(request.dismiss())
+                val site = LoginMatch.host(options[0].value.origin.orEmpty())
+                val result = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
+                handler.chooseLogin(site, options.map { it.value.username.orEmpty() }) { index ->
+                    result.complete(if (index == null) request.dismiss() else request.confirm(options[index]))
+                }
+                return result
+            }
+
             // مصادقة HTTP (نافذة اسم المستخدم وكلمة المرور من الخادم)
             override fun onAuthPrompt(
                 session: GeckoSession,
@@ -392,8 +425,20 @@ class GeckoBrowserEngine(
                             }
                         }
                     }
-                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION ->
-                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                    // إشعارات الموقع: نسأل المستخدم بدل الرفض الصامت
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> {
+                        val handler = promptHandler
+                        if (handler == null) {
+                            result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                        } else {
+                            handler.confirmSiteNotifications(HostUtil.hostOf(perm.uri) ?: perm.uri) { allowed ->
+                                result.complete(
+                                    if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                                    else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                                )
+                            }
+                        }
+                    }
                     // وصول محتوى مضمَّن لكوكيز الموقع (الدخول الموحّد): نسأل المستخدم بدل الرفض الصامت
                     GeckoSession.PermissionDelegate.PERMISSION_STORAGE_ACCESS -> {
                         val handler = promptHandler

@@ -86,6 +86,7 @@ class TemplatesTest {
     @Test fun videoTemplateControlsPlaybackRateWithoutRiskyApis() {
         val js = Templates.videoSpeedControls()
         assertTrue(js.contains("playbackRate"))
+        assertTrue(js.contains("toDataURL")) // زر التقاط الإطار
         // القالب نفسه لا يستعمل شبكة ولا كوكيز ولا eval (لا يرفع تنبيهات الصلاحيات إلا نطاق المواقع)
         assertTrue(ScriptRisk.assess(listOf("*://*.example.com/*"), js).isEmpty())
     }

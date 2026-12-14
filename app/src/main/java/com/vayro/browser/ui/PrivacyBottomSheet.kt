@@ -73,6 +73,16 @@ class PrivacyBottomSheet : BottomSheetDialogFragment() {
             confirm(R.string.confirm_clear_history) { app.history.clear() }
         }
         binding.blockedSitesButton.setOnClickListener { showBlockedSites() }
+        binding.sitePermissionsButton.setOnClickListener {
+            val fm = requireActivity().supportFragmentManager
+            dismiss()
+            PermissionsBottomSheet().show(fm, "permissions")
+        }
+        binding.passwordsButton.setOnClickListener {
+            val fm = requireActivity().supportFragmentManager
+            dismiss()
+            PasswordsBottomSheet().show(fm, "passwords")
+        }
         binding.clearSiteDataButton.setOnClickListener {
             confirm(R.string.confirm_clear_site_data) { app.clearSiteData() }
         }

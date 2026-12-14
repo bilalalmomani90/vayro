@@ -317,7 +317,7 @@
     <string name="categories_empty">لا توجد تصنيفات بعد. أنشئ تصنيفاً لتنظيم مواقعك وتطبيقاتك.</string>
     <string name="category_new">تصنيف جديد</string>
     <string name="field_category_name">اسم التصنيف</string>
-    <string name="tpl_video">أزرار سرعة الفيديو</string>
+    <string name="tpl_video">سرعة الفيديو والتقاط إطار</string>
     <!-- المرحلتان 21 و22: الحماية العائلية وإعدادات مساحة العمل -->
     <string name="menu_family">الحماية العائلية</string>
     <string name="family_title">الحماية العائلية</string>
@@ -439,4 +439,49 @@
     <string name="addon_perm_geolocation">استخدام موقعك</string>
     <string name="addon_perm_active_tab">الوصول إلى الصفحة التي أنت فيها عند استعمالها</string>
     <string name="addon_perm_scripting">تشغيل سكربتات في الصفحات</string>
+    <!-- المرحلة 27: أذونات المواقع -->
+    <string name="site_perm_title">أذونات المواقع</string>
+    <string name="perm_empty">لا يوجد موقع له إذن محفوظ بعد</string>
+    <string name="perm_note">الكاميرا والميكروفون يُسأل عنهما في كل مرة ولا يُحفظان. التغيير هنا يسري عند طلب الموقع الإذن مرة أخرى.</string>
+    <string name="perm_reset_all">إعادة الكل</string>
+    <string name="perm_reset_confirm">إعادة كل أذونات المواقع المحفوظة؟ ستسألك المواقع من جديد.</string>
+    <string name="perm_list_failed">تعذر تحميل أذونات المواقع</string>
+    <string name="perm_loc">الموقع الجغرافي</string>
+    <string name="perm_notif">الإشعارات</string>
+    <string name="perm_storage">التخزين الدائم</string>
+    <string name="perm_xr">الواقع الافتراضي</string>
+    <string name="perm_autoplay_sound">التشغيل التلقائي بالصوت</string>
+    <string name="perm_autoplay_silent">التشغيل التلقائي بلا صوت</string>
+    <string name="perm_drm">الوسائط المحمية (DRM)</string>
+    <string name="perm_storage_access">وصول المحتوى المضمَّن إلى الكوكيز</string>
+    <string name="perm_state_ask">اسألني في كل مرة</string>
+    <string name="perm_state_allow">مسموح</string>
+    <string name="perm_state_block">محظور</string>
+    <!-- المرحلة 29: المواقع كتطبيقات -->
+    <string name="pin_as_tab">يفتح في تبويب فايرو</string>
+    <string name="pin_as_app">يفتح كنافذة تطبيق مستقلة</string>
+    <string name="webapp_close">إغلاق</string>
+    <string name="webapp_reload">إعادة تحميل</string>
+    <string name="webapp_open_in_browser">افتح في فايرو</string>
+    <!-- المرحلة 30: كلمات المرور -->
+    <string name="pw_title">كلمات المرور المحفوظة</string>
+    <string name="pw_save_switch">اعرض حفظ كلمات المرور</string>
+    <string name="pw_empty">لا توجد كلمات مرور محفوظة بعد. بعد تسجيل دخولك إلى موقع سيعرض فايرو حفظها.</string>
+    <string name="pw_note">كلمات المرور مشفّرة على هذا الجهاز بمفتاح في مخزن أندرويد الآمن، ولا تُرسل لأي مكان. ولعرض واحدة منها يجب تأكيد قفل الشاشة.</string>
+    <string name="pw_auth_title">تأكد أنك أنت</string>
+    <string name="pw_auth_desc">أكّد قفل الشاشة لعرض كلمة المرور هذه</string>
+    <string name="pw_username">اسم المستخدم: %1$s</string>
+    <string name="pw_password">كلمة المرور: %1$s</string>
+    <string name="pw_copy">انسخ كلمة المرور</string>
+    <string name="pw_copied">تم نسخ كلمة المرور</string>
+    <string name="pw_no_username">(بلا اسم مستخدم)</string>
+    <string name="pw_save_ask">حفظ كلمة المرور لـ %1$s في %2$s؟</string>
+    <string name="pw_save_yes">احفظ</string>
+    <string name="pw_save_no">ليس الآن</string>
+    <string name="pw_choose_title">تسجيل الدخول إلى %1$s باسم…</string>
+    <string name="pw_decrypt_failed">تعذر قراءة كلمة المرور هذه لأن مفتاح الجهاز تغيّر</string>
+    <!-- المرحلة 31: إشعارات المواقع -->
+    <string name="site_notif_ask">هل تسمح لـ %1$s بعرض إشعارات؟</string>
+    <string name="site_notif_channel">إشعارات المواقع</string>
+    <string name="site_notif_channel_desc">إشعارات من مواقع سمحتَ لها</string>
 </resources>

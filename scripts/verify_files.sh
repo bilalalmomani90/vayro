@@ -41,4 +41,6 @@ echo "كل الملفات موجودة."
 # فحص التعليقات غير المغلقة في Kotlin (خطأ سبق وكسر البناء)
 if command -v python3 >/dev/null 2>&1; then
   python3 scripts/check_kotlin_comments.py || exit 1
+  python3 scripts/check_resources.py || exit 1
+  python3 scripts/check_kotlin_decls.py || exit 1
 fi

@@ -317,7 +317,7 @@
     <string name="categories_empty">No categories yet. Create one to organize your sites and apps.</string>
     <string name="category_new">New category</string>
     <string name="field_category_name">Category name</string>
-    <string name="tpl_video">Video speed buttons</string>
+    <string name="tpl_video">Video speed and frame capture</string>
     <!-- المرحلتان 21 و22: الحماية العائلية وإعدادات مساحة العمل -->
     <string name="menu_family">Family protection</string>
     <string name="family_title">Family protection</string>
@@ -439,4 +439,49 @@
     <string name="addon_perm_geolocation">Use your location</string>
     <string name="addon_perm_active_tab">Access the page you are on when you use it</string>
     <string name="addon_perm_scripting">Run scripts in pages</string>
+    <!-- المرحلة 27: أذونات المواقع -->
+    <string name="site_perm_title">Site permissions</string>
+    <string name="perm_empty">No site has a saved permission yet</string>
+    <string name="perm_note">Camera and microphone are asked for each time and aren\'t stored. Changing a permission here applies the next time the site asks.</string>
+    <string name="perm_reset_all">Reset all</string>
+    <string name="perm_reset_confirm">Reset every saved site permission? Sites will ask you again.</string>
+    <string name="perm_list_failed">Couldn\'t load site permissions</string>
+    <string name="perm_loc">Location</string>
+    <string name="perm_notif">Notifications</string>
+    <string name="perm_storage">Persistent storage</string>
+    <string name="perm_xr">Virtual reality</string>
+    <string name="perm_autoplay_sound">Autoplay with sound</string>
+    <string name="perm_autoplay_silent">Autoplay without sound</string>
+    <string name="perm_drm">Protected media (DRM)</string>
+    <string name="perm_storage_access">Cookie access for embedded content</string>
+    <string name="perm_state_ask">Ask each time</string>
+    <string name="perm_state_allow">Allowed</string>
+    <string name="perm_state_block">Blocked</string>
+    <!-- المرحلة 29: المواقع كتطبيقات -->
+    <string name="pin_as_tab">Opens in a VAYRO tab</string>
+    <string name="pin_as_app">Opens as a standalone app window</string>
+    <string name="webapp_close">Close</string>
+    <string name="webapp_reload">Reload</string>
+    <string name="webapp_open_in_browser">Open in VAYRO</string>
+    <!-- المرحلة 30: كلمات المرور -->
+    <string name="pw_title">Saved passwords</string>
+    <string name="pw_save_switch">Offer to save passwords</string>
+    <string name="pw_empty">No saved passwords yet. After you sign in to a site, VAYRO will offer to save it.</string>
+    <string name="pw_note">Passwords are encrypted on this device with a key kept in Android\'s secure storage, and are never sent anywhere. To see one you must confirm your screen lock.</string>
+    <string name="pw_auth_title">Confirm it\'s you</string>
+    <string name="pw_auth_desc">Confirm your screen lock to see this password</string>
+    <string name="pw_username">Username: %1$s</string>
+    <string name="pw_password">Password: %1$s</string>
+    <string name="pw_copy">Copy password</string>
+    <string name="pw_copied">Password copied</string>
+    <string name="pw_no_username">(no username)</string>
+    <string name="pw_save_ask">Save the password for %1$s on %2$s?</string>
+    <string name="pw_save_yes">Save</string>
+    <string name="pw_save_no">Not now</string>
+    <string name="pw_choose_title">Sign in to %1$s as…</string>
+    <string name="pw_decrypt_failed">This password can\'t be read because the device key changed</string>
+    <!-- المرحلة 31: إشعارات المواقع -->
+    <string name="site_notif_ask">Allow %1$s to show notifications?</string>
+    <string name="site_notif_channel">Site notifications</string>
+    <string name="site_notif_channel_desc">Notifications from websites you allowed</string>
 </resources>

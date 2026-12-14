@@ -137,5 +137,21 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/blocked_sites_button" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/sitePermissionsButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/site_perm_title" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/passwordsButton"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/pw_title" />
     </LinearLayout>
 </ScrollView>

@@ -30,6 +30,12 @@ interface PromptHandler {
     fun pickDateTime(kind: DateTimeKind, current: String, min: String, max: String, onResult: (String?) -> Unit)
     /** محتوى مضمَّن يطلب استعمال كوكيز الموقع (تحتاجه بعض أنظمة الدخول الموحّد). */
     fun confirmStorageAccess(site: String, onResult: (Boolean) -> Unit)
+    /** حفظ كلمة مرور بعد تسجيل دخول جديد: يعيد true بموافقة المستخدم. */
+    fun confirmSaveLogin(site: String, username: String, onResult: (Boolean) -> Unit)
+    /** عدة حسابات محفوظة لهذا الموقع: يعيد فهرس المختار أو null. */
+    fun chooseLogin(site: String, usernames: List<String>, onResult: (Int?) -> Unit)
+    /** موقع يطلب عرض إشعارات: يعيد true بموافقة المستخدم. */
+    fun confirmSiteNotifications(site: String, onResult: (Boolean) -> Unit)
     fun confirmLeavePage(onResult: (Boolean) -> Unit)
     fun confirmResend(onResult: (Boolean) -> Unit)
 }

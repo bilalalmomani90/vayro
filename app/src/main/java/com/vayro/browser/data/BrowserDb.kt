@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** قاعدة بيانات محلية للسجل والمفضلة. لا تُرسل أي بيانات خارج الجهاز. */
-class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 8) {
+class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 9) {
 
     private val appContext = context.applicationContext
 
@@ -24,6 +24,7 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         createUserScripts(db)
         createFamilyHosts(db)
         createNotes(db)
+        createLogins(db)
     }
 
     // جديد (v2): سجل الحجب. نخزن اسم المضيف فقط (بدون مسارات أو معاملات) حفاظاً على الخصوصية
@@ -62,6 +63,15 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         createCategories(db)
         db.execSQL("CREATE TABLE site_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id INTEGER NOT NULL, name TEXT NOT NULL)")
         db.execSQL("CREATE TABLE site_group_items (id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL, url TEXT NOT NULL, title TEXT)")
+    }
+
+    // v9: حسابات مسجلة (كلمات المرور مشفّرة AES-GCM بمفتاح في Keystore، لا نصوص صريحة)
+    private fun createLogins(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE logins (id INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT NOT NULL UNIQUE, origin TEXT NOT NULL, " +
+                "form_action TEXT, realm TEXT, username TEXT NOT NULL, password_enc BLOB NOT NULL, " +
+                "created INTEGER NOT NULL, last_used INTEGER NOT NULL)"
+        )
     }
 
     // v8: ملاحظات المستخدم (أداة الملاحظات)
@@ -139,5 +149,6 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "vayro.db", null, 
         }
         if (oldVersion < 7) createFamilyHosts(db)
         if (oldVersion < 8) createNotes(db)
+        if (oldVersion < 9) createLogins(db)
     }
 }
